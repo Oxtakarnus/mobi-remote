@@ -60,9 +60,11 @@ class FakeGame:
     끌기는 커서가 정수 픽셀이라 정수 px 만 먹는다. 스포이드 색(말풍선)은 섞인 색 (FT.sample, 폭 blend —
     계산 쪽 FT.BLEND 와 일부러 다르게), shift: 스포이드가 실제로 집는 자리가 고리 가운데에서 어긋난 만큼 (px)."""
 
-    def __init__(self, tex, S, blend=0.7, shift=(0.0, 0.0), drops=DROPS, eat=1.0):
-        """eat: 회전마다 먹히는 각도 (0 = 시작점에서 멈춰 그려 안 먹히는 경우)."""
+    def __init__(self, tex, S, blend=0.7, shift=(0.0, 0.0), drops=DROPS, eat=1.0, small=None):
+        """eat: 회전마다 먹히는 각도 (0 = 시작점에서 멈춰 그려 안 먹히는 경우).
+        small(deg): 3° 아래 회전이 실제로 도는 각도 (None = 큰 회전과 같게)."""
         self.tex, self.S, self.blend, self.shift, self.drops, self.eat = tex, S, blend, shift, drops, eat
+        self.small = small
         self.pos, self.rot, self.scale = (0.0, 0.0), 0.0, 1.0
 
     def frame(self):
@@ -70,6 +72,8 @@ class FakeGame:
 
     def rotate(self, cx, cy, deg, r):
         d = math.copysign(max(0.0, abs(deg) - self.eat), deg)
+        if self.small is not None and abs(deg) <= 3:
+            d = self.small(deg)
         q = math.radians(-d)
         x, y = self.pos           # 가운데를 축으로 무늬가 돈다
         self.pos = (x * math.cos(q) - y * math.sin(q), x * math.sin(q) + y * math.cos(q))
@@ -184,6 +188,17 @@ class PairsTest(unittest.TestCase):
         drops = list(DROPS)
         tl = bgr_targets(self.pal, drops, (-0.2, 0.31), -71.0, FT.WHEEL ** -17)
         self.check(PR.solve_pairs(self.pal, drops, tl, [3, 3, 3]), drops, tl, [3, 3, 3])
+
+    def test_scale_min(self):
+        # 작은 배율 자리만 있는 목표도 scale_min 아래는 내놓지 않는다 (축소 자리는 끌기로 닿기 어렵다)
+        drops = [(0.2, 0.35), (0.8, 0.6)]
+        tl = bgr_targets(self.pal, drops, (0.13, -0.07), 30.0, FT.WHEEL ** -60)
+        kw = dict(scales=[FT.WHEEL ** n for n in range(-69, -39)], max_snap=PR.LN_W / 2, rot_ref=30.0,
+                  scale_ref=FT.WHEEL ** -60)   # 축소 배율만 (넓은 범위면 확대 자리가 닿기 쉬워 먼저 나온다)
+        found = PR.solve_pairs(self.pal, drops, tl, [3, 3], **kw)
+        self.assertTrue(any(f[1] < 0.6 for f in found))
+        low = PR.solve_pairs(self.pal, drops, tl, [3, 3], scale_min=0.6, **kw)
+        self.assertTrue(all(f[1] >= 0.6 for f in low))
 
     def test_prefers_near_reference(self):
         # 지금 자세(rot_ref·scale_ref)에서 덜 돌리고 휠을 덜 쓰는 자리부터
@@ -378,6 +393,63 @@ class AutoDriverTest(unittest.TestCase):
         # 스포이드가 실제로 집는 자리가 고리 가운데에서 1.4px 어긋나 계산 자리에선 안 맞는다 → 말풍선을 보며 둘레를 끈다
         drv, _ = self.run_case(3, ((0.1, 0.05), 37.0, 1.0), shift=(1.4, -1.1))
         self.assertGreater(drv.probes, 0)
+
+    def test_small_rotation_resolves_at_current_rotation(self):
+        # 작은 회전이 남았는데 작은 회전은 전혀 안 먹는다 → 돌리지 않고 지금 회전에서 자리를 다시 찾는다
+        tex, S = texture(3), 320
+        game = FakeGame(tex, S, small=lambda d: 0.0)
+        sess = AF.Session(game.frame(), D.Palette(0, 0, S, S), rings_of(S), [])
+        self.assertTrue(sess.solve([D.target(hex_of(texel(tex, a, b, (0.1, 0.05), 0.0, 1.0)), 3)
+                                    for a, b in DROPS], AF.START_POSE))
+        sess.goal = (sess.goal[0] + 1.5,) + tuple(sess.goal[1:])   # 계산이 1.5° 더 돌린 자리를 골랐다고 친다
+        sess.last = AF.START_POSE
+        drv = AF.AutoDriver(sess, game.frame, game, threading.Event(), read=game.labels)
+        ok, m = drv.run()
+        self.assertTrue(ok, game.labels())
+        self.assertEqual(drv.fine_rots, 0)
+        self.assertLess(abs(AF.wrap(sess.goal[0] - game.rot)), AF.AutoDriver.ROT_KEEP + 0.01)
+
+    def test_small_rotation_does_not_relearn_dead_angle(self):
+        # 먹히는 각도는 큰 회전에서만 — 작은 회전이 0° 로 끝나도 그대로 둔다
+        tex, S = texture(3), 320
+        game = FakeGame(tex, S, small=lambda d: 0.0)
+        sess = AF.Session(game.frame(), D.Palette(0, 0, S, S), rings_of(S), [])
+        self.assertTrue(sess.solve([D.target(hex_of(texel(tex, a, b, (0.1, 0.05), 37.0, 1.0)), 3)
+                                    for a, b in DROPS], AF.START_POSE))
+        sess.last = AF.START_POSE
+        drv = AF.AutoDriver(sess, game.frame, game, threading.Event(), read=game.labels)
+        drv.rot_dead = 1.0
+        sess.goal = (1.5,) + tuple(sess.goal[1:])
+        with mock.patch.object(sess, "resolve_at", return_value=False), \
+                mock.patch.object(drv, "lattice", return_value=((0, 0), 3)):
+            drv.reach(drv.now(), 3)
+        self.assertGreater(drv.fine_rots, 0)
+        self.assertEqual(drv.rot_dead, 1.0)
+
+    def test_drag_measure_jump_uses_drag(self):
+        # 끌고 잰 값이 끈 만큼과 크게 다르면 (반복 무늬의 다른 자리에 붙음) 끈 만큼으로 본다
+        tex, S = texture(3), 320
+        game = FakeGame(tex, S)
+        sess = AF.Session(game.frame(), D.Palette(0, 0, S, S), rings_of(S), [])
+        self.assertTrue(sess.solve([D.target(hex_of(texel(tex, a, b, (0.1, 0.05), 0.0, 1.0)), 3)
+                                    for a, b in DROPS], AF.START_POSE))
+        sess.last = AF.START_POSE
+        drv = AF.AutoDriver(sess, game.frame, game, threading.Event(), read=game.labels)
+        real = drv.now()
+        sess.goal = (real[1], real[2], sess.goal[2])               # 회전·휠 없이 끌기만
+        far = ((real[0][0] + 0.5, real[0][1] - 0.4),) + tuple(real[1:])
+        step = [(40, 0), (0, 0)]
+        with mock.patch.object(drv, "lattice", side_effect=lambda m: (step.pop(0), 0)), \
+                mock.patch.object(drv, "now", return_value=far):
+            m = drv.reach(real, 4)
+        self.assertAlmostEqual(m[0][0], real[0][0] + 40 / S, places=6)
+        self.assertAlmostEqual(m[0][1], real[0][1], places=6)
+
+    def test_repeated_untrusted_locate_is_trusted(self):
+        # 역추적 차이가 커 못 믿어도, 두 번 같은 실제 자리를 가리키면 그 자리로 끈다
+        with mock.patch.object(AF.AutoDriver, "LOC_OK", -1.0), self.assertLogs("mabi", "DEBUG") as cm:
+            self.run_case(3, ((0.1, 0.05), 37.0, 1.0), shift=(1.4, -1.1))
+        self.assertTrue(any("같은 자리를 또 가리킴" in x for x in cm.output))
 
     def test_locate_finds_dropper_offset(self):
         # 말풍선 세 색으로 스포이드가 실제로 집는 자리 (고리 가운데에서 어긋난 만큼)를 역으로 찾는다

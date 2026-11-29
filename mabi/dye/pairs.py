@@ -240,12 +240,12 @@ class _Pick:
 
 
 def solve_pairs(pal, drops, targets, tols, scales=None, max_snap=None, rot_ref=0.0, scale_ref=1.0, rot_win=None,
-                limit=40, deadline=None, regions=None):
+                limit=40, deadline=None, regions=None, scale_min=None):
     """목표 색(BGR)들을 스포이드들이 동시에 집는 자세 [(rot, scale, (px, py), 여유 단계, 비용)] — 좋은 것부터.
     비용 = MOVE_W·(|rot − rot_ref| + 40·|ln(scale / scale_ref)|) (지금 자세에서 덜 움직이는 쪽) + 여유 0px 자리의
     닿기 비용 (AREA_COST), 점수 = score_of.
     scales: 허용 배율 (None = 휠 칸 1.01^n 전부), max_snap: 그 배율에 붙일 때 허용하는 ln 차이,
-    rot_win: rot_ref 둘레 이 각도(°) 안만. 스포이드가 하나면 회전·배율은 그대로 두고 끌기만.
+    rot_win: rot_ref 둘레 이 각도(°) 안만, scale_min: 이보다 작은 배율은 뺀다. 스포이드가 하나면 회전·배율은 그대로 두고 끌기만.
     regions: 미리 만든 Region (없으면 targets·tols 로 만든다)."""
     S = pal.S
     drops = [(float(a), float(b)) for a, b in drops]
@@ -294,6 +294,8 @@ def solve_pairs(pal, drops, targets, tols, scales=None, max_snap=None, rot_ref=0
         drot = np.abs(_wrap(rot - rot_ref))
         if rot_win is not None:
             ok &= drot <= rot_win
+        if scale_min is not None:
+            ok &= s2 >= scale_min
         cost = MOVE_W * (drot + LOG_W * np.abs(np.log(s2) - ln_ref))
         return p[ii][ok], dw[ok], s2[ok], rot[ok], cost[ok]
 
@@ -380,6 +382,8 @@ def solve_pairs(pal, drops, targets, tols, scales=None, max_snap=None, rot_ref=0
         drot = np.abs(_wrap(rot3 - rot_ref))
         if rot_win is not None:
             ok &= drot <= rot_win
+        if scale_min is not None:
+            ok &= s3 >= scale_min
         if not ok.any():
             continue
         a3, b3 = a3[ok], (Dm - MID - a3 * Wm)[ok]

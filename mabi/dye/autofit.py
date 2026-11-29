@@ -38,6 +38,9 @@ ROT_R = 340 / 749          # 회전 원 반지름 ÷ 팔레트 폭
 ROT_HOLD = 0.15            # 회전 시작점에서 원을 그리기 전에 멈추는 시간 (초) — 0.03 이면 첫 칸이 자주 먹혔다
 DRAG_MAX = 300 / 749       # 한 번에 끄는 거리 ÷ 팔레트 폭
 START_POSE = ((0.0, 0.0), 0.0, 1.0, 0, 1.0)   # 시작 자세 (pos, rot, scale, 근거, 일치)
+# 해를 찾을 때 이보다 작은 배율은 뺀다 — 텍셀이 1~2px 라 정수 끌기로 닿기 어렵고 자세 재기도 흔들린다
+# (2026-11-29 실기: 다시 찾기가 ×0.50 을 골라 일치 0.38 로 재며 둘레 8곳 모두 말풍선이 크게 어긋났다. 11-25 ×0.69 는 맞춤)
+SCALE_LOW = 0.6
 
 
 def wrap(d: float) -> float:
@@ -140,7 +143,7 @@ class Session:
             ts = time.monotonic()
             found = PR.solve_pairs(self.pal, self.drops_of(use), [self.tb[i] for i in use],
                                    [self.tol[i] for i in use], rot_ref=rot0, scale_ref=s0, limit=8, deadline=dl,
-                                   regions=self.regions_of(use))
+                                   regions=self.regions_of(use), scale_min=SCALE_LOW)
             log.debug("염색 해 찾기 칸 %s: %s (%.2fs)", [i + 1 for i in use],
                       f"{len(found)}곳 · 가장 좋은 {goal_txt(found[0][:3])} 점수 {PR.score_of(found[0]):.1f}"
                       if found else "없음", time.monotonic() - ts)
@@ -164,14 +167,16 @@ class Session:
         self.goal, self.use, self.left_out, self.regions = keep
         return False
 
-    def resolve_at(self, m) -> bool:
-        """휠을 돌린 뒤 잰 배율에서 해를 다시 찾는다 (휠은 칸 단위라 배율이 조금 다를 수 있다).
-        회전은 지금 회전에 가까운 것부터, 목표 회전 둘레 6° 까지."""
+    def resolve_at(self, m, rot_win=None) -> bool:
+        """잰 배율에서 해를 다시 찾는다 — 휠은 칸 단위라 배율이 조금 다를 수 있고, 작은 회전은 원하는 만큼 안 먹는다.
+        회전은 지금 회전에 가까운 것부터, rot_win (기본: 목표 회전 둘레 6°) 안만."""
         g = self.goal
+        win = abs(wrap(g[0] - m[1])) + 6 if rot_win is None else rot_win
         found = PR.solve_pairs(self.pal, self.drops_of(), [self.tb[i] for i in self.use],
                                [self.tol[i] for i in self.use], scales=[m[2]], rot_ref=m[1], scale_ref=m[2],
-                               rot_win=abs(wrap(g[0] - m[1])) + 6, limit=5, regions=self.regions_of())
-        log.debug("염색 배율 %.4f 에서 다시 풀기: %s", m[2], goal_txt(found[0][:3]) if found else "없음 — 목표 그대로")
+                               rot_win=win, limit=5, regions=self.regions_of())
+        log.debug("염색 배율 %.4f 회전 %.2f±%.1f 에서 다시 풀기: %s", m[2], m[1], win,
+                  goal_txt(found[0][:3]) if found else "없음 — 목표 그대로")
         if found:
             self.goal = found[0][:3]
             return True
@@ -442,9 +447,11 @@ class AutoDriver:
     snap(): 새 프레임, on_step(m, 문구): 진행 알림, stop: threading.Event, read(frame): 말풍선 색 (기본 Session.labels).
 
     1) 자리 가기 (reach): 회전(3° 넘게) → 휠 → 끌기. 커서가 정수 픽셀이라 끌기도 정수 px 만 먹힌다 → 지금 회전·배율에서
-       갈 수 있는 px 격자 중 계산 여유가 가장 큰 곳으로 (lattice). 미세 회전은 그 격자로 여유가 1px 에 못 미칠 때만.
+       갈 수 있는 px 격자 중 계산 여유가 가장 큰 곳으로 (lattice). 3° 안쪽 회전이 남으면 먼저 지금 회전에서 자리를 다시
+       찾고(작은 회전은 단위로만 먹는다), 미세 회전은 그래도 격자 여유가 1px 에 못 미칠 때만. 끌기는 잰 값이 튀면 끈 만큼으로.
     2) 확인 (search): 말풍선 색이 다 맞으면 끝. 아니면 말풍선 세 색으로 스포이드가 실제로 집는 자리를 역으로 찾아(locate)
        그 자리 기준 격자로 끌고, 못 찾으면 둘레 px 격자를 계산 여유가 큰 곳부터 — TRIES 번까지 말풍선으로 확인.
+       못 믿을 만큼 차이가 큰 역추적도 두 번 같은 자리를 가리키면 믿는다.
     3) 그래도 안 맞으면 안 맞은 칸의 목표 텍셀을 빼고 지금 자세에서 다시 찾아 1) 부터 (RETRIES 번까지).
     2026-11-25 실기: 0.3px 끌기를 왔다 갔다 하다 끝났고(정수 px), 자리에 와도 말풍선이 3~8 어긋났다. 녹화로 보니
     잰 자세가 1~4px 씩 어긋나 있었다 (말풍선으로 역으로 찾은 자리와 비교)."""
@@ -453,7 +460,12 @@ class AutoDriver:
     RETRIES = 2               # 목표 텍셀을 빼고 다시 찾는 횟수
     NEAR_PX = 2               # 둘레 격자 반지름 (px)
     LOC_OK = 6.0              # 역으로 찾은 자리를 믿는 스포이드 평균 색 차이 (칸별 최대)
-    ROT_FINE = 0.15           # 이보다 작은 회전 차이는 미세 회전을 안 한다 — 스포이드가 0.5px 도 안 움직이고
+    ROT_KEEP = 0.4            # 작은 회전 전에 지금 회전 둘레 이 각도 안에서 자리를 먼저 찾는다 — 3° 아래 회전은
+                              # 약 1.07° 단위로만 먹어 (2026-11-29: ±1.08° → 0°, ±2.13° → ±2.13°) 137° ↔ 139° 를 왔다 갔다 했다
+    JUMP_PX = 3.0             # 끈 만큼과 잰 움직임이 이보다(또는 끈 거리의 20% 보다) 더 다르면 잰 값을 버린다
+    LOC_MAYBE = 16.0          # 못 믿는 역추적이라도 이 차이 안에서 두 번 같은 자리(LOC_SAME px 안)를 가리키면 믿는다
+    LOC_SAME = 0.75           # (2026-11-29: 9번 내내 (−11, −2)px 를 가리켰는데 평균 차이 8~16 이라 버리고 ±2px 만 뒤졌다)
+    ROT_FINE = ROT_KEEP       # 이보다 작은 회전 차이는 미세 회전을 안 한다 — 스포이드가 0.5px 도 안 움직이고
                               # 회전 결과가 ±0.08° 씩 흔들려 (2026-11-25 0.04° 를 맞추려 1° 를 넣어 왔다 갔다 했다)
 
     def __init__(self, sess: Session, snap, mouse: Mouse, stop: threading.Event, on_step=None, read=None):
@@ -470,6 +482,8 @@ class AutoDriver:
         self.by_label = False     # 끝 판정을 말풍선으로 했나 (못 읽어 계산으로 했으면 False)
         self.probes = 0           # 말풍선을 보며 둘레를 끌어 본 횟수
         self.resolves = 0         # 텍셀을 빼고 다시 찾은 횟수
+        self.fine_rots = 0        # 3° 아래 회전 횟수
+        self.loc = None           # 마지막 역추적 (dx, dy, 평균 차이) — 믿든 안 믿든
 
     def now(self, tries=4):
         """화면이 멈출 때까지 (두 번 연속 같게 잴 때까지) 잰다."""
@@ -538,6 +552,7 @@ class AutoDriver:
         읽은 스포이드가 둘 미만이거나 평균 차이가 LOC_OK 를 넘으면 None.
         2026-11-25 녹화 71장면: 잰 자세 그대로는 평균 차이 중앙 25, 찾은 자리는 44% 가 3 이하였다."""
         s = self.s
+        self.loc = None
         ks = [k for k in range(len(s.drops)) if k < len(hx) and hx[k] and D.hex_to_rgb(hx[k])]
         if len(ks) < 2:
             return None
@@ -561,6 +576,7 @@ class AutoDriver:
         FE = err(FX, FY)
         r = np.unravel_index(np.argmin(FE), FE.shape)
         dx, dy, e = float(FX[r]), float(FY[r]), float(FE[r])
+        self.loc = (dx, dy, e)
         log.debug("염색 자동 말풍선 역추적: 어긋남 (%+.2f, %+.2f)px 평균 차이 %.1f (비슷한 후보 %d곳) → %s",
                   dx, dy, e, int(near.sum()), "믿음" if e <= self.LOC_OK else "안 믿음")
         return (dx, dy) if e <= self.LOC_OK else None
@@ -630,11 +646,17 @@ class AutoDriver:
         """회전·휠·끌기로 계산상 목표 자리까지 → 마지막으로 잰 상태."""
         s = self.s
         fine, fine_all, small = 0, 0, 0
+        kept = None               # 지금 회전에서 자리를 다시 찾아 본 회전값
         for k in range(rounds):
             g = s.goal
             d_rot = wrap(g[0] - m[1])
             d_ls = math.log(g[1] / m[2])
             n = int(round(d_ls / self.wheel_k)) if abs(d_ls) > abs(self.wheel_k) / 2 else 0
+            # 0) 작은 회전만 남았으면 돌리기 전에 지금 회전에서 자리를 찾는다 (회전값마다 한 번)
+            if not n and self.ROT_KEEP < abs(d_rot) <= 3 and (kept is None or abs(wrap(m[1] - kept)) > 0.05):
+                kept = m[1]
+                if s.resolve_at(m, rot_win=self.ROT_KEEP):
+                    continue
             step, tier = (None, None) if abs(d_rot) > 3 or n else self.lattice(m)
             log.debug("염색 자동 %d: 잼 %s · 목표 %s · 남은 텍셀 %s%s", k + 1, pose_txt(m), goal_txt(g),
                       nums_txt(FT.miss_texels(m, g, s.drops_of())),
@@ -646,6 +668,7 @@ class AutoDriver:
                                   and fine_all < 5):
                 fine += abs(d_rot) <= 3
                 fine_all += abs(d_rot) <= 3
+                self.fine_rots += abs(d_rot) <= 3
                 before = m
                 cmd = d_rot + math.copysign(self.rot_dead, d_rot)
                 self.on_step(m, f"회전 {d_rot:+.1f}°")
@@ -654,7 +677,8 @@ class AutoDriver:
                 got = wrap(m[1] - before[1])
                 if abs(cmd) > 3 and abs(got) > 1 and got * cmd < 0:
                     self.rot_sign = -self.rot_sign       # 반대로 돌았다
-                elif got * cmd >= 0 and abs(cmd) - abs(got) <= 2.5:   # 안 돈 큰 회전(창이 가려짐 등)은 빼고
+                elif abs(cmd) > 3 and got * cmd >= 0 and abs(cmd) - abs(got) <= 2.5:
+                    # 먹히는 각도는 큰 회전에서만 잰다 — 작은 회전은 단위로 먹어 0° 와 1° 를 오갔다. 안 돈 회전(창이 가려짐 등)은 빼고
                     self.rot_dead = max(0.0, abs(cmd) - abs(got))
                 log.debug("염색 자동 회전: 명령 %+.2f° → 돈 %+.2f° (방향 %+.0f · 덜 먹힘 %.2f°)",
                           cmd, got, self.rot_sign, self.rot_dead)
@@ -688,8 +712,15 @@ class AutoDriver:
                 log.debug("염색 자동 끌기: (%+d, %+d)px — 다시 재지 않음", step[0], step[1])
             else:
                 m = self.now() or m
-                log.debug("염색 자동 끌기: (%+d, %+d)px → 움직인 (%+.1f, %+.1f)px", step[0], step[1],
-                          (m[0][0] - before[0][0]) * s.S, -(m[0][1] - before[0][1]) * s.S)
+                mx, my = (m[0][0] - before[0][0]) * s.S, -(m[0][1] - before[0][1]) * s.S
+                jump = math.hypot(mx - step[0], my - step[1]) > max(self.JUMP_PX, 0.2 * math.hypot(*step))
+                log.debug("염색 자동 끌기: (%+d, %+d)px → 움직인 (%+.1f, %+.1f)px%s", step[0], step[1], mx, my,
+                          " — 잰 값이 튐, 끈 만큼으로" if jump else "")
+                if jump:
+                    # 정수 끌기는 그대로 먹는다 — 반복 무늬의 다른 자리에 붙어 잰 값을 믿으면 엉뚱한 데로 간다
+                    # (2026-11-29: (−131, +270) 을 끌고 (−1398, −1384) 로 잼)
+                    m = self.shifted(before, *step)
+                    s.last = m
             fine = 0
         return m
 
@@ -708,10 +739,17 @@ class AutoDriver:
         tier = s.tiers(m0, [self.shifted(m0, i, j)[0] for i, j in offs])
         order = [offs[q] for q in sorted(range(len(offs)), key=lambda q: (tier[q], offs[q][0] ** 2 + offs[q][1] ** 2))]
         cur, tried = (0, 0), {(0, 0)}
+        seen = []                 # 못 믿은 역추적이 가리킨 실제 자리 (m0 기준 px)
         for t in range(self.TRIES):
             # 말풍선으로 실제 자리를 찾으면 그 자리 기준 격자에서, 못 찾으면 계산 여유 순서대로 — 끌어 본 곳은 빼고
             nxt, how = None, "계산 여유 순"
             d = self.locate(self.shifted(m0, *cur), hx)
+            if d is None and self.loc is not None and self.loc[2] <= self.LOC_MAYBE:
+                at = (cur[0] - self.loc[0], cur[1] - self.loc[1])
+                if any(math.hypot(at[0] - p[0], at[1] - p[1]) <= self.LOC_SAME for p in seen):
+                    d = self.loc[:2]
+                    log.debug("염색 자동 역추적이 같은 자리를 또 가리킴 (%+.1f, %+.1f)px → 믿음", -at[0], -at[1])
+                seen.append(at)
             if d is not None:
                 mc = self.shifted(m0, cur[0] - d[0], cur[1] - d[1])
                 step, _ = self.lattice(mc, skip=lambda i, j: (cur[0] + i, cur[1] + j) in tried)
