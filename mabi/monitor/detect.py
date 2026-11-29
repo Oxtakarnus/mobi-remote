@@ -82,10 +82,12 @@ def cli_idle(bot) -> bool | None:
 
 
 def network_popup(bot, frame):
-    """'네트워크가 불안정' 창이면 '다시 시도하기' 글자 자리, 아니면 None. 그림이 없어(모바일 화면으로만 받음) 글자로 본다."""
+    """'네트워크가 불안정' 창이면 '다시 시도하기' 글자 자리, 아니면 None. 그림이 없어 글자로 본다 — 제목 문구가 모바일
+    ('네트워크가 불안정') 과 PC ('네트워크 상태가 불안정합니다', 2026-11-29 로딩 화면 위) 가 달라 둘 다 (ui.json 목록)."""
     from .. import gamedata as gd, ocr
     texts = ocr.find_texts(frame)
-    if not any(gd.text("network_unstable") in ocr.nospace(t) for t, _, _ in texts):
+    titles = gd.words("network_unstable")
+    if not any(w in ocr.nospace(t) for t, _, _ in texts for w in titles):
         return None
     return next(((x, y) for t, x, y in texts if gd.text("network_retry") in ocr.nospace(t)), None) or (0, 0)
 

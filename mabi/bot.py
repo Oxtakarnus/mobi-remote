@@ -27,6 +27,9 @@ from .vision import Match
 from .exceptions import AuthBlocked, MissingTemplate, Overweight, StepTimeout, StopRequested
 
 
+LOAD_LOOK_AFTER, LOAD_LOOK_EVERY = 30.0, 20.0  # 로딩이 이만큼 넘게 가면 이 간격으로 화면에서 네트워크 창을 본다 (wait_loaded)
+
+
 @dataclass
 class Marks:
     """Bot 하나에 걸쳐 다른 모듈(점검자·출석·아르바이트)이 기억하는 시각·값. 예전엔 모듈마다 bot 에 밑줄 속성
@@ -403,10 +406,29 @@ class Bot:
             self.packets.changed(min(left, 1.0))
 
     def wait_loaded(self, timeout: float) -> bool | None:
-        """패킷으로 맵 로딩이 끝날 때까지 (로딩 중이 아니면 바로 True). False 시간 초과, None 모름 → 화면·CLI 로."""
+        """패킷으로 맵 로딩이 끝날 때까지 (로딩 중이 아니면 바로 True). False 시간 초과, None 모름 → 화면·CLI 로.
+        로딩이 LOAD_LOOK_AFTER 초 넘게 가면 LOAD_LOOK_EVERY 마다 '네트워크가 불안정' 창을 찾아 '다시 시도하기' —
+        이 창은 로딩 화면 위에 떠서 패킷만 보면 끝까지 모른다 (2026-11-29 어비스 입장 로딩에서 10분을 그냥 기다림)."""
         if self.map_loading() is None:
             return None
-        return self.wait_packet(lambda s: self.map_loading() is not True, timeout)
+        start = time.monotonic()
+        end = start + timeout
+        while True:
+            left = end - time.monotonic()
+            r = self.wait_packet(lambda s: self.map_loading() is not True, max(0.0, min(left, LOAD_LOOK_EVERY)))
+            if r is not False or time.monotonic() >= end:
+                return r
+            if time.monotonic() - start >= LOAD_LOOK_AFTER:
+                self.network_retry()
+
+    def network_retry(self) -> bool:
+        """화면에 '네트워크가 불안정' 창이 있으면 '다시 시도하기' (monitor.handlers.network — 거푸 뜨면 일시정지). 눌렀으면 True."""
+        from .monitor import detect, handlers
+        xy = detect.network_popup(self, self.frame())
+        if not xy:
+            return False
+        handlers.network(self, None, detect.Seen(detect.NETWORK, xy, src="ocr"))
+        return True
 
     def fast_travel(self, wait: float = 0) -> bool:
         """빠른 이동(T) — 먼 곳으로 자동 이동 중이면 누른다. 먹었으면 True. 모든 이동(숙제·아르바이트·어비스·레이드·수리)이 쓴다.

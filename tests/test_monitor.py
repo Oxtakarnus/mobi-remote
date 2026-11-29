@@ -736,6 +736,16 @@ class AttendanceTest(unittest.TestCase):
 
 class NetworkTest(unittest.TestCase):
     """'네트워크가 불안정' — 다시 시도하기를 세며 (bot.marks), 너무 잦으면 F12 와 같은 일시정지 (StopWatcher.pause)."""
+    def test_popup_pc_and_mobile_titles(self):
+        # PC 창 글자 (2026-11-29 친구 화면 OCR 그대로) — 예전엔 모바일 문구만 찾아 놓쳤다
+        pc = [("네트워크 상태가 불안정합니다", 960, 637), ("시작 화면으로", 823, 964), ("다시 시도하기", 1095, 964)]
+        with mock.patch("mabi.ocr.find_texts", return_value=pc):
+            self.assertEqual(d.network_popup(None, frame()), (1095, 964))
+        with mock.patch("mabi.ocr.find_texts", return_value=[("네트워크가 불안정합니다", 1, 1)]):
+            self.assertEqual(d.network_popup(None, frame()), (0, 0))   # 버튼 글자를 못 읽으면 Space
+        with mock.patch("mabi.ocr.find_texts", return_value=[("흩어진 물길", 1, 1), ("다시 시도하기", 2, 2)]):
+            self.assertIsNone(d.network_popup(None, frame()))
+
     def test_retry_then_pause(self):
         from mabi.exceptions import StopRequested
         from mabi.bot import Bot

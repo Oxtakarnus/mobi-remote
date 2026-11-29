@@ -379,6 +379,24 @@ class MapWaitTest(unittest.TestCase):
         self.assertLess(time.monotonic() - t, 1)
         self.assertIs(self.bot.map_loading(), False)
 
+    def test_long_loading_looks_for_network_popup(self):
+        # 로딩이 길면 화면에서 '네트워크가 불안정' 창을 찾아 다시 시도 (2026-11-29 로딩 화면 위 창을 10분 동안 못 봄)
+        from unittest import mock
+        self.m.apply("channel.leaving", {})
+        looked = []
+        self.bot.network_retry = lambda: looked.append(1) or len(looked) == 2   # 두 번째에 창이 있어 누름
+        self.later("channel.entering", {"channel": 1, "channel_type": "Field"}, after=0.5)
+        import mabi.bot
+        with mock.patch.object(mabi.bot, "LOAD_LOOK_AFTER", 0.1), mock.patch.object(mabi.bot, "LOAD_LOOK_EVERY", 0.15):
+            self.assertTrue(self.bot.wait_loaded(3))
+        self.assertGreaterEqual(len(looked), 2)
+
+    def test_short_loading_does_not_look(self):
+        self.m.apply("channel.leaving", {})
+        self.bot.network_retry = lambda: self.fail("짧은 로딩엔 화면을 보지 않는다")
+        self.later("channel.entering", {"channel": 1, "channel_type": "Field"})
+        self.assertTrue(self.bot.wait_loaded(3))
+
     def test_find_after_mark(self):
         self.m.apply("channel.entering", {"channel": 1, "channel_type": "Field"})
         mark = self.m.mark()
