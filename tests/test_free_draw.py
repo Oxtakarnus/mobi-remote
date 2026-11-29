@@ -138,9 +138,10 @@ class FakeBot:
 
 
 class RepeatTest(unittest.TestCase):
-    def run_it(self, script, target, limit=10, button=(1570, 562), left=None):
+    def run_it(self, script, target, limit=10, button=(1570, 562), left=None, confirm=None):
         bot, seen = FakeBot(script), []
-        with mock.patch.object(free_draw, "renew_button", return_value=(button, left)):
+        ask = confirm or (lambda b: False)
+        with mock.patch.object(free_draw, "renew_button", return_value=(button, left)),                 mock.patch.object(free_draw, "confirm", side_effect=ask):
             try:
                 return free_draw.repeat(bot, TABLE, target, limit, lambda n, names: seen.append(names)), bot, seen
             except CannotProceed as e:
@@ -191,6 +192,29 @@ class RepeatTest(unittest.TestCase):
         got, bot, _ = self.run_it([None, (1, 6, 7)], {"type": "none"})
         self.assertIn("바뀌지 않음", got)
         self.assertEqual(bot.pressed, 1)
+
+    def test_confirm_popup_then_goes_on(self):
+        # 첫 누름에 확인 창이 떠 응답이 없으면 확인 창을 넘기고(Space) 그 결과로 이어 간다
+        def ask(bot):
+            bot.packets.press()      # Space 로 확인 → 상품이 바뀐다
+            return True
+        got, bot, seen = self.run_it([None, (1, 6, 7), (6, 2, 7)], {"type": "costume", "name": "힐러 뱅글", "min": "Rare"},
+                                     confirm=ask)
+        self.assertEqual(got["tries"], 2)
+        self.assertEqual(bot.pressed, 2)
+
+    def test_confirm_clicks_skip_week_and_space(self):
+        bot = types.SimpleNamespace(frame=lambda: None, log=types.SimpleNamespace(info=lambda m: None), done=[])
+        bot.click_xy = lambda x, y: bot.done.append(("click", x, y))
+        bot.sleep = lambda a, b=None: None
+        bot.key = lambda k: bot.done.append(("key", k))
+        with mock.patch.object(free_draw, "find_texts", return_value=[("리스트를 갱신하시겠습니까?", 960, 703)]):
+            self.assertTrue(free_draw.confirm(bot))
+        self.assertEqual(bot.done, [("click", 845, 877), ("key", "space")])
+        bot.done.clear()
+        with mock.patch.object(free_draw, "find_texts", return_value=[("상품 갱신", 1570, 562)]):
+            self.assertFalse(free_draw.confirm(bot))
+        self.assertEqual(bot.done, [])
 
     def test_no_window(self):
         got, bot, _ = self.run_it([], {"type": "none"}, button=None)

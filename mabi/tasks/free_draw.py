@@ -4,7 +4,8 @@
 노리는 것: 의상(이름 + 최소 희귀도) 또는 지정 염색약(색 코드). 목표와 상관없이 특수 물품(연금술 촉매·미가공 골드/데카 원석)이나
 엘리트 이상이 떠도 멈춘다 (mabi.freedraw.judge).
 결과는 패킷 shop.free_draw (세 칸 시트 행 id) — 누를 때마다 온다 (caps/freedraw1). 거절(갱신권 부족 등)이 오면 멈춘다.
-버튼은 글자('상품 갱신')로 찾아 누른다. 누른 뒤 응답이 없으면 (확인 창·창 닫힘 등) 더 누르지 않고 멈춘다.
+버튼은 글자('상품 갱신')로 찾아 누른다. 누른 뒤 응답이 없으면 '리스트를 갱신하시겠습니까?' 확인 창인지 본다 — 일주일에 한 번쯤
+뜬다 (2026-11-30 화면). 뜨면 '일주일 동안 보지 않기' 를 누르고 Space(확인). 그래도 응답이 없으면 더 누르지 않고 멈춘다.
 갱신권: 버튼 아래 '가진 수/한 번에 드는 수' (화면 '1,356/1', 2026-11-27) 를 시작할 때 읽어, 그만큼만 누른다 (0 이 되면 멈춤).
 못 읽으면 횟수 제한만 — 다 떨어지면 거절이나 무응답으로 멈춘다.
 """
@@ -34,6 +35,19 @@ def renew_button(bot: Bot) -> tuple[tuple[int, int] | None, int | None]:
     return xy, left
 
 
+def confirm(bot: Bot) -> bool:
+    """'리스트를 갱신하시겠습니까?' 확인 창이 떠 있으면 '일주일 동안 보지 않기' 를 누르고 Space 로 확인 → True.
+    체크해 두면 일주일 동안 안 뜨므로 뜰 때는 늘 꺼져 있다 (사용자 2026-11-30)."""
+    word = gd.words("free_draw_confirm")[0]
+    if not any(word in nospace(t) for t, _, _ in find_texts(bot.frame(), gd.region("free_draw_confirm"))):
+        return False
+    bot.log.info("무료 상품: 갱신 확인 창 — '일주일 동안 보지 않기' 누르고 확인")
+    bot.click_xy(*gd.point("free_draw_skip_week"))
+    bot.sleep(0.3, 0.5)
+    bot.key("space")
+    return True
+
+
 def repeat(bot: Bot, table: dict, target: dict, limit: int, on_try=None) -> dict:
     """멈출 상품이 뜰 때까지 '상품 갱신'. {'tries', 'slot'(0~2), 'why', 'item'(이름)}.
     limit 번 눌러도 안 뜨면 {'tries', 'slot': None}. on_try(tries, [세 칸 이름]) — 한 번 누를 때마다."""
@@ -54,6 +68,8 @@ def repeat(bot: Bot, table: dict, target: dict, limit: int, on_try=None) -> dict
         mark = bot.packets.mark()
         bot.click_xy(*xy)
         got = bot.packets.wait(("shop.free_draw", "shop.free_draw_renew_fail"), PRESS_WAIT, after=mark)
+        if got is None and confirm(bot):
+            got = bot.packets.wait(("shop.free_draw", "shop.free_draw_renew_fail"), PRESS_WAIT, after=mark)
         if got is None:
             if not bot.packets.ok:
                 raise CannotProceed(f"패킷이 끊겨 결과를 알 수 없음 → 멈춤 ({tries - 1}번 갱신)")
