@@ -104,7 +104,8 @@ class SkippedClickTest(unittest.TestCase):
 
 
 class DeadlineTest(unittest.TestCase):
-    """숙제 하나가 시간 상한을 넘기면 check_stop 이 StepTimeout 을 낸다 (한 번만)."""
+    """숙제 하나가 시간 상한을 넘기면 check_stop 이 StepTimeout 을 낸다. 정리할 시간(DEADLINE_GRACE)을 준 뒤 또 낸다 —
+    중간에서 예외를 삼켜도 상한이 사라지지 않게."""
 
     def test_deadline(self):
         import time
@@ -118,8 +119,10 @@ class DeadlineTest(unittest.TestCase):
         b.deadline = time.monotonic() - 1
         with self.assertRaises(StepTimeout):
             Bot.check_stop(b)
-        self.assertIsNone(b.deadline)
-        Bot.check_stop(b)  # 정리 단계에서 또 터지지 않는다
+        Bot.check_stop(b)  # 정리 단계에서 바로 또 터지지 않는다
+        b.deadline = time.monotonic() - 1  # 누가 삼키고 정리 시간까지 넘기면
+        with self.assertRaises(StepTimeout):
+            Bot.check_stop(b)
 
 
 class LinesLeftTest(unittest.TestCase):

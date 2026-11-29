@@ -27,6 +27,7 @@ from .vision import Match
 from .exceptions import AuthBlocked, MissingTemplate, Overweight, StepTimeout, StopRequested
 
 
+DEADLINE_GRACE = 60.0   # 숙제 시간 상한을 넘긴 뒤 정리(나오기 등)에 주는 시간 (초) — 이것도 넘기면 또 StepTimeout
 LOAD_LOOK_AFTER, LOAD_LOOK_EVERY = 30.0, 20.0  # 로딩이 이만큼 넘게 가면 이 간격으로 화면에서 네트워크 창을 본다 (wait_loaded)
 
 
@@ -277,8 +278,10 @@ class Bot:
             return
         self.check_server()
         if self.deadline and time.monotonic() > self.deadline:
-            # 숙제 하나의 시간 상한 (runner 가 정함). 안쪽 대기마다 상한이 있어도 그것들이 되풀이되면 끝없이 늘어진다
-            self.deadline = None
+            # 숙제 하나의 시간 상한 (runner 가 정함). 안쪽 대기마다 상한이 있어도 그것들이 되풀이되면 끝없이 늘어진다.
+            # 지우지 않고 정리할 시간만 더 준다 — 화면 확인 등이 except Exception 으로 이 예외를 삼켜도 다시 끊긴다
+            # (지우면 그 숙제는 상한 없이 돈다). 숙제가 끝나면 runner 가 지운다
+            self.deadline = time.monotonic() + DEADLINE_GRACE
             raise StepTimeout(f"숙제가 시간 상한 안에 끝나지 않음 → {self.snapshot('task_timeout').name}")
         self.check_weight()
         self.check_interrupt()
