@@ -38,6 +38,10 @@ SKIP_MAX = 25              # 패킷이 연출 중이라 하면 버튼을 이만�
 # 끊긴 전투를 이어 받을 때: 그 전투를 시작한 지 전투 시간 상한([field_boss] fight_timeout)에 이만큼 더 지났으면 영역에서
 # 이미 나가졌다고 본다 (초) — 보스가 쓰러지고 퇴장 시간(4분)이 지나면 저절로 나가진다
 CUT_LATE = 5 * 60
+# 보스 영역에서 싸움이 끝났는데 결과를 못 읽은 채 서 있지 않게 (11-30 12:16 들어가 5초 만에 점검자가 '확인' 창을 닫은 뒤
+# 4분 40초 동안 서 있다 게임이 내보냄 — 처치 실패·다른 사람이 먼저 잡은 결과 창으로 봄). 전투가 없는 채 이만큼 지나면 끝난 것으로 보고 나간다
+CALM_AFTER_CONFIRM = 30   # 전투 중 '확인' 창을 넘긴 뒤 (초)
+CALM_LIMIT = 90           # 그런 창이 없었어도 (초) — 들어가 연출·자동 전투가 붙기까지 넉넉히
 # 보스·난이도·출현 시각은 게임 데이터(data/content.json, gamedata.field_bosses·field_boss_hours).
 # 보스는 창 왼쪽 목록에 그 순서로 있다 — 누를 때는 순서로 (OCR 이 '드로흐에넴' 을 '…넬' 로 읽는다)
 
@@ -195,6 +199,8 @@ def fight(bot: Bot, until: float | None = None) -> bool:
     if until:
         end = min(end, time.monotonic() + until - time.time())
     asked = time.monotonic()
+    calm = time.monotonic()  # 마지막으로 싸우던 때
+    closed = None            # 전투 중 '확인' 창을 넘긴 때
     while time.monotonic() < end:
         result = confirm_text(bot.frame())  # 결과 창 '처치 완료' (아래 가운데 '확인') — 한 바퀴에 한 번 읽는다
         # 결과 창을 놓쳤어도(점검자가 먼저 닫음 등) 잡았으면 끝 — 성장 가이드로 가끔 본다
@@ -213,6 +219,7 @@ def fight(bot: Bot, until: float | None = None) -> bool:
                 bot.log.info("필드 보스 전투 중 '확인' 창 → 넘김")
                 bot.key("space")
                 bot.sleep(1.0, 1.3)
+                closed = time.monotonic()
                 continue
             bot.log.info("필드 보스 처치 완료 — " + ("보상 받음" if got else "전투에 참여하지 않아 보상 없음"))
             bot.key("space")  # 확인
@@ -222,12 +229,31 @@ def fight(bot: Bot, until: float | None = None) -> bool:
             bot.log.warning(f"결과 창 없이 보스 영역 밖으로 나옴 → 보상을 못 받은 것으로 봄 ({bot.snapshot('fb_fight').name})")
             return False
         act = bot.activity() or {}
+        now = time.monotonic()
+        if bot.in_combat(act):
+            calm = now
+        elif (quiet := _quiet(now, calm, closed)):
+            got = bool(done(bot))
+            bot.log.warning(f"보스 영역에서 {quiet} → 보스전이 끝난 것으로 보고 나감 "
+                            f"({'성장 가이드는 잡음' if got else '보상 못 받음'}, {bot.snapshot('fb_calm').name})")
+            return got
         skills.tick(act)
         seen = watch(bot, ctx, act)
+        if seen.done and seen.what == monitor.detect.CONFIRM:
+            closed = time.monotonic()
         if not seen.done:
             bot.sleep(1.0, 1.3)
     raise CannotProceed(f"필드 보스 결과가 {bot.cfg['field_boss']['fight_timeout'] // 60}분 안에 안 나옴 "
                         f"→ {bot.snapshot('fb_fight').name}")
+
+
+def _quiet(now: float, calm: float, closed: float | None) -> str:
+    """싸움이 끝난 듯한가 — 그렇다면 까닭 글자. calm: 마지막으로 싸우던 때, closed: 전투 중 '확인' 창을 넘긴 때."""
+    if closed is not None and now - max(calm, closed) >= CALM_AFTER_CONFIRM:
+        return f"'확인' 창 뒤 {CALM_AFTER_CONFIRM}초 동안 전투 없음"
+    if now - calm >= CALM_LIMIT:
+        return f"{CALM_LIMIT}초 동안 전투 없음"
+    return ""
 
 
 class FieldBossExit(Exit):

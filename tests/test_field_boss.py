@@ -258,6 +258,56 @@ class FightOutsideTest(unittest.TestCase):
                 mock.patch.object(fb, "on_map", return_value=False):
             self.assertIs(fb.fight(bot), False)
 
+    def calm_bot(self, combat):
+        bot = mock.Mock()
+        bot.cfg = {"field_boss": {"fight_timeout": 600}}
+        bot.snapshot.return_value.name = "s.png"
+        bot.in_combat.side_effect = combat
+        return bot
+
+    def run_calm(self, bot, confirm_at=None, done=False):
+        """시계를 10초씩 돌리며 fight. confirm_at 번째 바퀴에 점검자가 '확인' 창을 넘긴다."""
+        t = [0.0]
+        n = [0]
+
+        def clock():
+            t[0] += 10
+            return t[0]
+
+        def watch(bot, ctx, act):
+            n[0] += 1
+            return mock.Mock(done="확인" if n[0] == confirm_at else None,
+                             what=fb.monitor.detect.CONFIRM if n[0] == confirm_at else "main")
+        with mock.patch.object(fb, "BossSkills"), mock.patch.object(fb, "confirm_text", return_value=None),                 mock.patch.object(fb, "inside", return_value=True), mock.patch.object(fb, "watch", side_effect=watch),                 mock.patch.object(fb, "done", return_value=done),                 mock.patch.object(fb.time, "monotonic", side_effect=clock):
+            return fb.fight(bot), t[0]
+
+    def test_calm_after_confirm_leaves(self):
+        """싸우다 '확인' 창(처치 실패·남이 잡은 결과)을 점검자가 넘긴 뒤 전투가 없으면 30초 남짓에 나간다 (11-30 12:16)."""
+        combat = iter([True] * 3 + [False] * 100)
+        bot = self.calm_bot(lambda act: next(combat))
+        got, _ = self.run_calm(bot, confirm_at=3)
+        self.assertIs(got, False)
+        self.assertIn("'확인' 창 뒤", bot.log.warning.call_args.args[0])
+
+    def test_calm_without_confirm(self):
+        bot = self.calm_bot(lambda act: False)
+        got, _ = self.run_calm(bot)
+        self.assertIs(got, False)
+        self.assertIn(f"{fb.CALM_LIMIT}초 동안 전투 없음", bot.log.warning.call_args.args[0])
+
+    def test_quiet_rule(self):
+        self.assertEqual(fb._quiet(100, 90, None), "")
+        self.assertTrue(fb._quiet(100 + fb.CALM_LIMIT, 100, None))
+        self.assertEqual(fb._quiet(125, 90, 100), "")          # 확인 창 뒤 아직 25초
+        self.assertTrue(fb._quiet(130, 90, 100))
+        self.assertEqual(fb._quiet(130, 120, 100), "")         # 확인 뒤에도 싸웠으면 그때부터
+
+    def test_fighting_keeps_waiting(self):
+        bot = self.calm_bot(lambda act: True)
+        bot.cfg["field_boss"]["fight_timeout"] = 200
+        with self.assertRaises(fb.CannotProceed):   # 싸우는 동안은 나가지 않는다 (시간 상한까지)
+            self.run_calm(bot, confirm_at=2)
+
     def test_run_checks_guide_before_retry(self):  # 다시 들어가기 전에 성장 가이드가 잡았다고 하면 끝
         with mock.patch.object(fb, "done", side_effect=[False, True]), mock.patch.object(fb, "inside", return_value=False), \
                 mock.patch.object(fb, "not_ready", return_value=""), mock.patch.object(fb, "open_window"), \
