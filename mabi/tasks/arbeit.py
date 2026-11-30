@@ -134,6 +134,32 @@ def job_short(bot: Bot, job: dict) -> dict[str, int]:
     return {n: counts[n] for n in names if counts.get(n)}
 
 
+def pre_apply(bot: Bot, title: str) -> str | None:
+    """지원하기 전에 이 일을 할 수 없다고 아는가 — 아르바이트 표의 '보유' 목표(제목으로)와 가진 수·채집 목록·레시피 표로 가른다.
+    건너뛸 결과(SKIP_WHY 키) 또는 None (해 본다 — 모르면 늘 None). 진행 전 가름(make_or_skip·short_of)과 같은 규칙:
+    채집으로 구하면 해 본다, 채집도 제작도 안 되는 물품이 모자라면 'short', 만들 것은 CLI 로 만들 수 있나(cli_make.check —
+    가공 5분 이하·재료) 보고 안 되면 그 까닭. 장비는 가진 수를 몰라 가르지 않는다 (해 본다).
+    던전 클리어 일은 가르지 않는다 — 받아 두면 요일 던전 숙제가 깰 때 같이 끝난다."""
+    table = arbeitdata.table()
+    need = table.needs(title) if table is not None else None
+    if not need:
+        return None
+    kinds = table.kinds(title)
+    if any(kinds.get(n) != "item" for n in need):
+        return None
+    can = gatherable(bot)
+    have = cli_make.owned(bot) if can is not None else None
+    if have is None:
+        return None
+    short = {n: g - have.get(n, 0) for n, g in need.items() if n not in can and g > have.get(n, 0)}
+    if not short:
+        return None
+    if [n for n in short if n not in made_only([n], can)]:
+        return "short"
+    m = cli_make.check(bot, short)
+    return None if m.ok else MAKE_RESULT.get(m.kind, "short")
+
+
 def gatherable(bot: Bot) -> set[str] | None:
     """채집으로 구할 수 있는 물품 이름 (CLI get_gatherable_items, 도구가 맞는 것). 캐릭터마다 한 번 묻고 기억한다 —
     도구는 캐릭터마다 다르다. 조회가 안 되면 None (모름 — 기억하지 않는다. 예전엔 빈 목록을 실행 내내 기억해 모자란
@@ -256,6 +282,30 @@ def _buttons(bot: Bot) -> list[tuple[str, int, int]]:
     return [i for i in items if questwin_text_ok(i[2]) or not (_is(i[0], PROGRESS) or _is(i[0], APPLY))]
 
 
+SKIPPED_ALL = "skipped"  # _find_apply: 보인 '지원하기' 카드를 모두 건너뜀
+
+
+def _find_apply(bot: Bot, skip):
+    """위에서부터 skip(카드 제목) 이 거짓인 첫 '지원하기' 자리. 목록을 내려 가며 찾는다. 보인 카드를 모두 건너뛰었으면
+    SKIPPED_ALL, 카드가 하나도 안 보였으면 None. 제목을 못 읽은 카드는 건너뛰지 않는다 (예전처럼 해 본다)."""
+    bot.marks.arb_read = []
+    passed = False
+    for page in range(bot.cfg["arbeit"]["list_pages"]):
+        items = _buttons(bot)
+        bot.marks.arb_read.append([t for t, _, _ in items])
+        for x, y in sorted(((x, y) for t, x, y in items if _is(t, APPLY)), key=lambda b: b[1]):
+            title = _card_title(items, x, y)
+            if title and skip(title):
+                passed = True
+                continue
+            return x, y
+        if any(w in ocr.nospace(t) for t, _, _ in items for w in gd.words("arbeit_closed")):
+            break
+        if page + 1 < bot.cfg["arbeit"]["list_pages"]:
+            _scroll_panel(bot, -4)
+    return SKIPPED_ALL if passed else None
+
+
 def _scroll_panel(bot: Bot, notches: int) -> None:
     bot.scroll(*bot.cfg["arbeit"]["list_scroll_at"], notches)
     bot.sleep(1.0, 1.3)
@@ -332,6 +382,7 @@ class _Panel:
     """퀘스트 창 아르바이트 목록을 한 번 읽은 것 (_panel_jobs). 창은 열린 채 마지막으로 읽은 쪽에 있다."""
     cards: list = field(default_factory=list)  # 수락해 둔 일 [(제목 짐작, '진행하기' 자리, 목록 쪽)]
     apply: tuple[int, int] | None = None       # 마지막으로 읽은 쪽의 맨 위 '지원하기' — 지원할 일이 있다
+    apply_title: str = ""                      # 그 카드의 제목 (짐작 — 지원 전 가르기, _Round.pre_skip)
     closed: bool = False                       # '구인 마감' — 지원할 일이 없다 (수락해 둔 일은 남았을 수 있다)
     tracked: frozenset[str] | None = None      # 창을 열기 직전 추적 칸 제목 (track) — 창이 열려 있으면 CLI 가 못 본다
     interrupts: int = 0                        # 창을 연 때의 끼어들기 수 (Bot.interrupt_n) — 늘었으면 목록이 닫혔을 수 있다
@@ -367,6 +418,7 @@ def _panel_jobs(bot: Bot, track: bool = False) -> _Panel:
         # 수락한 일('진행하기')은 목록 맨 위에 모이고 그 아래가 구인 중('지원하기') → '지원하기' 가 보이면 더 내릴 필요 없다
         if apply := sorted(((x, y) for t, x, y in items if _is(t, APPLY)), key=lambda b: b[1]):
             out.apply = apply[0]
+            out.apply_title = _card_title(items, *apply[0])
             break
         if page + 1 >= pages:
             break
@@ -671,12 +723,13 @@ class _Job:
         return _NEXT
 
 
-def _apply_top(bot: Bot, at=None) -> bool | None:
+def _apply_top(bot: Bot, at=None, skip=None) -> bool | None:
     """맨 위 '지원하기' → 이동 → 수락. 수락했으면 True, 지원할 일이 없으면 False, 눌렀는데 수락하지 못했으면 None,
     '구인 마감' 도 '지원하기' 도 못 읽었으면 'missing'.
     가는 길과 NPC 대화는 점검자가 본다: 메뉴가 늦게 떠도 '수락' 이 보일 때 누른다 — 기다리던 쪽이 '대화 넘기기' 를 눌러
     수락을 놓치고 3분을 기다린 적이 있다 (2026-10-26 10:34). 수락 전에 대화가 끝나면 한 번 더 지원한다.
-    at: 열어 둔 목록에서 방금 읽은 '지원하기' 자리 — 첫 시도는 창을 다시 열지 않고 바로 누른다 (다시 할 땐 새로 연다)."""
+    at: 열어 둔 목록에서 방금 읽은 '지원하기' 자리 — 첫 시도는 창을 다시 열지 않고 바로 누른다 (다시 할 땐 새로 연다).
+    skip(카드 제목) 이 참인 카드는 지원하지 않고 그 아래 카드로 (지원 전 가르기 — 맨 위가 아니어도 된다)."""
     a = bot.cfg["arbeit"]
     mon = monitor.of(bot)
     ctx = Ctx("arbeit", "지원하기", menus=True)
@@ -684,7 +737,7 @@ def _apply_top(bot: Bot, at=None) -> bool | None:
 
     def do():
         nonlocal missing, at
-        pressed, at = _press_apply(bot, at), None
+        pressed, at = _press_apply(bot, at, skip), None
         if pressed is None:
             missing = True
             return False
@@ -706,12 +759,12 @@ def _apply_top(bot: Bot, at=None) -> bool | None:
     return None
 
 
-def _press_apply(bot: Bot, at=None) -> bool | None:
+def _press_apply(bot: Bot, at=None, skip=None) -> bool | None:
     """퀘스트 창 목록 맨 위 '지원하기' 를 누른다. 눌렀으면 True, 지원할 일이 없으면 False ('구인 마감'·수락해 둔 일만),
     두 번 봐도 못 읽었으면 None. at: 열어 둔 목록에서 방금 읽은 자리 — 창을 다시 열지 않고 누른다."""
     if at:
         bot.log.debug("아르바이트: 방금 읽은 목록의 '지원하기' 를 창을 다시 열지 않고 누름")
-    b = at or _apply_button(bot)
+    b = at or _apply_button(bot, skip)
     if not b:
         return b
     bot.click(b)
@@ -720,13 +773,17 @@ def _press_apply(bot: Bot, at=None) -> bool | None:
     return True
 
 
-def _apply_button(bot: Bot):
-    """창을 열어 맨 위 '지원하기' 자리를 찾는다. 지원할 일이 없으면 False, 두 번 봐도 못 읽었으면 None."""
+def _apply_button(bot: Bot, skip=None):
+    """창을 열어 맨 위 '지원하기' 자리를 찾는다 (skip 이 참인 카드는 건너뛰고 그 아래). 지원할 일이 없으면 False
+    (건너뛸 카드만 남음 포함), 두 번 봐도 못 읽었으면 None."""
     # 목록이 보이는데 '지원하기' 를 못 읽고 그냥 닫은 적이 있다 (2026-10-29 13:33, 0개 완료인데 OK) →
     # '구인 마감' 이 아니면 창을 다시 열어 한 번 더 보고, 그래도 없으면 읽은 글자와 화면을 남기고 실패로
     for n in range(1, 3):
         open_arbeit_tab(bot)
-        b = _find_card_button(bot, None, APPLY)
+        b = _find_card_button(bot, None, APPLY) if skip is None else _find_apply(bot, skip)
+        if b == SKIPPED_ALL:
+            bot.to_main()
+            return False
         if b:
             return b
         read = bot.marks.arb_read
@@ -821,6 +878,7 @@ class _Round:
         self.bot, self.a = bot, a
         self.done, self.skipped, self.stuck = [], {}, []
         self.unconfirmed = 0  # 지원했는데 수락한 일이 안 보인 횟수
+        self.verdicts: dict[str, str | None] = {}  # 지원 전 가름 (카드 제목 → 건너뛸 결과 · None)
         self.panel = None  # '지원하기' 가 보이는 채로 열어 둔 목록 (_Panel — pick 이 남기고 apply_new 가 한 번 쓴다)
         self.book = _book(bot) or {}
 
@@ -932,7 +990,9 @@ class _Round:
             before = {j["title"] for j in accepted(bot, raw=True)}
         # 그사이 끼어든 창을 넘겼으면 목록이 닫혔을 수 있다 → 창을 새로 연다
         at = panel.apply if panel is not None and panel.interrupts == bot.interrupt_n else None
-        applied = _apply_top(bot, at)
+        if at and panel.apply_title and self.pre_skip(panel.apply_title):
+            at = None  # 맨 위 카드는 건너뛸 일 — 목록을 새로 읽어 그 아래 카드로
+        applied = _apply_top(bot, at, self.pre_skip)
         if applied == "missing":
             stuck.append("(지원하기를 못 찾음)")
             return False
@@ -961,6 +1021,22 @@ class _Round:
                 stuck.append("(지원 후 수락 확인 실패)")
                 return False
         return True
+
+    def pre_skip(self, title: str) -> bool:
+        """지원하기 전에 이 카드를 건너뛸까 (pre_apply). 건너뛰면 장부에 적는다 — 카드마다 한 번만 가른다."""
+        memo = self.verdicts
+        key = next((k for k in memo if _same(k, title)), None)
+        if key is None:
+            memo[title] = r = pre_apply(self.bot, title)
+            if r:
+                self.skipped[title] = SKIP_WHY[r]
+                self.bot.log.info(f"아르바이트 '{title}': 지원 전 가름 → {SKIP_WHY[r]} (지원하지 않음)")
+                self.save(None, "arb_result", f"{RESULT_STAGE.get(r, '건너뜀')}: {title} (지원 전)")
+            else:
+                for t in [t for t in self.skipped if _same(t, title)]:
+                    self.skipped.pop(t)  # 앞 실행에서 지원 전에 건너뛴 일인데 지금은 할 수 있다
+            return bool(r)
+        return bool(memo[key])
 
     def make_or_skip(self, job: dict) -> bool:
         """진행하기 전에 모자란 물품을 가른다 (CLI 조건 '보유 a/b' 와 레시피 표). 만들어야 하는 것(레시피 표에 있고 채집으로 못

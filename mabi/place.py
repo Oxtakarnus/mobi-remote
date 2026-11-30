@@ -22,6 +22,7 @@ RAID_LOBBY = "InstanceRaidLobby"       # 출항선 (레이드마다 같은 맵)
 DUNGEON = "InstanceDungeon"
 DRILL = "InstanceBreakthroughDungeon"  # 나이트메어 드릴
 DIMENSION = "InstanceDimension"       # 검은 구멍 (사냥터·필드 안에서 들어간다)
+BATTLEFIELD = "InstanceBattlefieldAssault"  # 뱅가드 브리치 안 ('뱅가드브리치 - 여신의 뜰' — 패킷 표엔 없고 시트 Channel 에 있다)
 INSTANCE = "Instance"                  # 콘텐츠 맵(던전·어비스·레이드·드릴 …) 맵 종류의 머리 — is_instance
 FIELD = "BattleField"                  # 사냥터
 OPEN_FIELD = "Field"                   # 마을·일반 필드

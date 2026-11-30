@@ -8,6 +8,9 @@
 공개 저장소에서 바로 보이지 않게 하는 정도이지 보안 장치는 아니다. 표에는 우리가 붙인 이벤트 이름·메시지 번호·읽는 자리만 두고
 게임 내부 메시지 이름은 넣지 않는다. 원본 명세와 묶는 도구는 저장소 밖(mabi-packets)에 있다.
 
+채널(맵) 표에 없는 새 맵은 게임 시트 Channel (행마다 S 이름 · S 맵 종류 — 2026-11-30 실측, 표에 있는 이름·종류와
+모두 같았다)로 채운다 (use_sheet_channels — 앱 시작 때. 표를 다시 묶지 않아도 새 레이드·뱅가드 맵을 안다).
+
 게임 패치로 메시지 번호가 바뀌면 표를 다시 묶어 데이터 폴더(paths.data)\\data 에 넣으면 그쪽이 우선한다 (gamedata 와 같은 규칙).
 """
 import hashlib
@@ -147,8 +150,9 @@ class Table:
         return list(self._events.values())
 
     def channel(self, cid: int) -> dict | None:
-        """{'type': 'InstanceDungeon' 등, 'name': 이름(던전·사냥터·필드만)} 또는 None (표에 없는 새 맵)."""
-        return self.channels.get(cid)
+        """{'type': 'InstanceDungeon' 등, 'name': 이름(던전·사냥터·필드만)} 또는 None (표에도 시트에도 없는 맵).
+        표에 없으면 게임 시트의 맵 (use_sheet_channels — 이름은 모든 맵에 있다)."""
+        return self.channels.get(cid) or _sheet_channels.get(cid)
 
     def enum(self, name: str) -> dict[int, str]:
         return self.enums.get(name, {})
@@ -332,6 +336,35 @@ def retire_stray() -> Path | None:
         return old
     except OSError:
         return None
+
+
+_sheet_channels: dict[int, dict] = {}
+SHEET_FORMAT = 1
+
+
+def sheet_channels(sh) -> dict[str, dict]:
+    """게임 시트 Channel → {맵 id(문자열): {'type', 'name'}}."""
+    from .freedraw import _ids
+    s = sh.sheet("Channel")
+    out = {}
+    for cid, i in _ids(s).items():
+        r = s.reader(i)
+        name, kind = r.s(), r.s()
+        if kind:
+            out[str(cid)] = {"type": kind, "name": name}
+    return out
+
+
+def use_sheet_channels(cache_dir: Path, game_dir) -> int:
+    """표에 없는 맵을 게임 시트로 채운다 (데이터 폴더 cache 의 channels.json —게임이 그대로면 다시 읽지 않는다).
+    채운 맵 수 (못 읽으면 0 — 표만 쓴다)."""
+    from . import gamesheet as G
+    v, _ = G.cached(Path(cache_dir) / "channels.json", SHEET_FORMAT, game_dir, sheet_channels, what="맵 표")
+    if not v:
+        return 0
+    global _sheet_channels
+    _sheet_channels = {int(k): d for k, d in v.items()}   # 통째로 바꾼다 — 패킷 스레드가 읽는 중이어도 안전하게
+    return len(_sheet_channels)
 
 
 @cache

@@ -5,6 +5,7 @@
 import logging
 import tempfile
 import unittest
+from unittest import mock
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -168,3 +169,28 @@ class ShopTownTest(unittest.TestCase):
             self.assertTrue(board.is_town_shop(bot, "콜헨", "게시판"))
             self.assertFalse(board.is_town_shop(bot, "던바튼", "게시판"))
             self.assertTrue(board.is_town_shop(bot, "던바튼", "던바튼게시판"))   # 처음에 맞으면 다시 읽지 않는다
+
+
+class SheetScrollTest(unittest.TestCase):
+    """게임 시트의 게시판 제작 스크롤 (sheetfacts board_scrolls) — 스킬로 갈지, 다 보면 그만 내리기."""
+    SCROLLS = [{"name": "제작 스크롤: 크레센트 엣지소드", "skill": "대장 기술", "level": 7},
+               {"name": "제작 스크롤: 그랜드 크로스보우", "skill": "목공", "level": 7}]
+
+    def test_town_by_name(self):
+        with mock.patch.object(board.sheetfacts, "get", return_value={"이멘마하": [1], "던바튼": self.SCROLLS}):
+            self.assertEqual(board.scrolls_of("던바튼"), self.SCROLLS)
+            self.assertEqual(board.scrolls_of("이멘 마하"), [1])
+            self.assertIsNone(board.scrolls_of("콜헨"))
+        with mock.patch.object(board.sheetfacts, "get", return_value=None):
+            self.assertIsNone(board.scrolls_of("던바튼"))
+
+    def test_can_buy_by_skill(self):
+        self.assertEqual(board.can_buy(self.SCROLLS, {"대장 기술": 6, "목공": 7}), self.SCROLLS[1:])
+        self.assertEqual(board.can_buy(self.SCROLLS, {"대장 기술": 6, "목공": 2}), [])
+        self.assertEqual(board.can_buy(self.SCROLLS, {}), self.SCROLLS)   # 스킬 이름을 모르면 가서 본다
+
+    def test_card_matches_sheet_name(self):
+        card = board.Card("제작스크롤:크레센트엣지소드", 0, 0, board.BUY)
+        names = [s["name"] for s in self.SCROLLS]
+        self.assertEqual(board._known(card, names), names[0])
+        self.assertIsNone(board._known(board.Card("요리스크롤:스튜", 0, 0, board.BUY), names))

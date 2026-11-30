@@ -92,7 +92,7 @@ def _read_card(frame: np.ndarray, menu, cs: dict) -> dict:
     lv = re.sub(r"\D", "", lv)
     jx, jy, jw, jh = cs["job_area"]
     job_raw, _ = ocr.read_line(frame[top + jy:top + jy + jh, left + jx:left + jx + jw])
-    job = next((j for j in JOBS if j in job_raw), _hangul(job_raw))
+    job = next((j for j in JOBS if ocr.nospace(j) in ocr.nospace(job_raw)), _hangul(job_raw))  # '견습 전사' 띄어쓰기
     return {"name": name, "name_score": round(score, 2), "level": int(lv) if lv and int(lv) <= 200 else None,
             "job": job, "portrait": pic, "selected": login._is_selected(frame, menu, cs)}
 

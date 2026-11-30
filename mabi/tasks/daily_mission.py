@@ -6,15 +6,17 @@
 - 누적 보상은 받을 수 있을 때 'N회' 글자가 크고 노랗게 바뀐다. 받으면 체크 표시가 된다.
 - 재료 아이템 3회 채집: 미션 카드 '진행하기' → 미션 창이 닫히고 캐릭터가 근처에서 알아서 채집한다.
   CLI 로 완료를 확인한 뒤 미션 창을 다시 연다. 사냥터에서 가끔 채워지지만 안 될 때가 많다.
-- 멤버십 전용 미션([daily_mission] membership)은 멤버십이 아닌 계정이면 다 해도 '선물 받기' 가 없다 (11-20 친구 계정:
-  나머지 선물은 받고 그 둘만 남음). 목록을 한 번 훑어 그것만 남으면 그날 그 캐릭터는 받을 것이 없는 것으로 본다.
+- 멤버십 전용 미션은 멤버십이 아닌 계정이면 다 해도 '선물 받기' 가 없다 (11-20 친구 계정: 나머지 선물은 받고 그 둘만 남음).
+  어느 미션이 멤버십 전용인지는 게임 시트(sheetfacts member_missions — 못 읽으면 [daily_mission] membership 손 목록)로 안다.
+  멤버십인지는 CLI·패킷으로 모른다 → 목록을 한 번 훑어 그것만 남으면 그날은 멤버십이 아닌 계정으로 보고, 같은 날 다른
+  캐릭터는 훑지 않고 넘긴다 (멤버십은 계정 몫 — 한 PC 에 계정 하나로 본다).
 - 연금술 3회 사용: 미션 카드 '진행하기' → 보석 연금술 → 재료 자동 넣기 → 모두 승급 한 번이면 완료.
   승급 직후 다음 단계 '모두 승급'(훨씬 비쌈)이 바로 나오므로 한 번만 누르고 ESC 로 빠져나온다.
   ESC 를 몇 번 누르면 일일 미션 창으로 돌아온다.
 """
 import time
 
-from .. import gamedata as gd, keys, monitor, ocr
+from .. import gamedata as gd, keys, monitor, ocr, sheetfacts
 from ..bot import Bot
 from ..exceptions import CannotProceed, StepTimeout
 from ..ocr import read_ko, read_text
@@ -56,8 +58,8 @@ def unclaimed(bot: Bot) -> list[dict]:
     return [m for m in missions(bot) if m.get("IsCompleted") and not m.get("IsRewardReceived")]
 
 
-# (게임 날짜, 캐릭터 슬롯) → 눌러 볼 버튼이 없어 못 받은 멤버십 전용 미션 제목 (멤버십이 아닌 계정)
-_locked: dict[tuple, set] = {}
+# 게임 날짜 → 눌러 볼 버튼이 없어 못 받은 멤버십 전용 미션 제목 (멤버십이 아닌 계정 — 계정 몫이라 캐릭터를 가리지 않는다)
+_locked: dict[str, set] = {}
 
 
 def _day_key(bot: Bot) -> tuple:
@@ -74,8 +76,13 @@ def tried(bot: Bot) -> set:
 
 
 def locked(bot: Bot) -> set:
-    """오늘 이 캐릭터가 못 받는 것으로 본 멤버십 전용 미션 제목."""
-    return _locked.get(_day_key(bot), set())
+    """오늘 못 받는 것으로 본 멤버십 전용 미션 제목 (이 계정의 앞 캐릭터가 본 것 포함)."""
+    return _locked.get(_day_key(bot)[0], set())
+
+
+def members_only(c: dict) -> set[str]:
+    """멤버십 전용 미션 제목 — 게임 시트, 못 읽으면 설정의 손 목록."""
+    return set(sheetfacts.get("member_missions") or c.get("membership") or ())
 
 
 def claimable(bot: Bot) -> list[dict]:
@@ -187,15 +194,15 @@ def claim_gifts(bot: Bot, c: dict) -> int:
     """CLI 가 '다 했는데 선물 안 받음'이라고 하는 미션이 없어질 때까지, 목록을 위에서부터 훑으며
     보이는 '선물 받기'를 하나씩 누르고 받아졌는지 확인한다. 받은 개수 반환."""
     n = 0
-    members_only = set(c.get("membership") or ())
+    member = members_only(c)
     for r in range(c["gift_rounds"]):
         rest = claimable(bot)
         left = len(rest)
         if not left:
             break
-        if r and all(m["Title"] in members_only for m in rest):
-            # 한 번 훑었는데 멤버십 전용만 남음 — 멤버십이 아니면 버튼이 없다. 다시 훑지 않고 오늘은 건너뛴다
-            _locked.setdefault(_day_key(bot), set()).update(m["Title"] for m in rest)
+        if r and all(m["Title"] in member for m in rest):
+            # 한 번 훑었는데 멤버십 전용만 남음 — 멤버십이 아니면 버튼이 없다. 다시 훑지 않고 오늘은 (다른 캐릭터도) 건너뛴다
+            _locked.setdefault(_day_key(bot)[0], set()).update(m["Title"] for m in rest)
             bot.log.info("멤버십 전용 미션 선물만 남음 (" + ", ".join(m["Title"] for m in rest)
                          + ") → 멤버십이 아닌 계정으로 보고 건너뜀")
             break

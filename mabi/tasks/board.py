@@ -12,12 +12,15 @@
   버튼이 '구입 조건 필요 아이템 보기' 로 바뀐다 → Space 전에 버튼이 '구입하기' 인지 꼭 본다. 구입 창의 ESC 는 구입 창만 닫는다.
   상점이 열린 채 오른쪽 위 '대화 넘기기' 자리를 누르면 골드 표시가 눌려 '보유한 재화' 창이 뜬다 → 상점이 보이면 대사를 넘기지 않는다.
 끝냈나: CLI·패킷에 없다 → 이번 주(월요일 오전 6시부터) 캐릭터마다 다 산 마을을 기록한다 (state/board-week.json).
+마을마다 파는 제작 스크롤과 사는 데 드는 생활 스킬 레벨은 게임 시트에 있다 (sheetfacts board_scrolls — 마을마다 2~3종,
+  '대장 기술 7' 등). 캐릭터 생활 스킬(CLI get_my_info)이 모자라 하나도 못 사는 마을은 가지 않고, 시트의 스크롤을 다 보면
+  목록을 더 내리지 않는다. 시트를 못 읽으면 예전처럼 다 가 보고 끝까지 내린다.
 """
 import re
 import time
 from dataclasses import dataclass
 
-from .. import gamedata as gd, profile
+from .. import gamedata as gd, profile, sheetfacts
 from ..bot import Bot
 from ..exceptions import CannotProceed, NotSeen
 from ..ocr import find_texts, nospace
@@ -264,12 +267,39 @@ def _cards(bot: Bot, region, timeout: float) -> list:
     return cards
 
 
-def buy_all(bot: Bot, c: dict) -> list[str]:
+def scrolls_of(town: str) -> list[dict] | None:
+    """그 마을 게시판의 제작 스크롤 [{name, skill, level}] (게임 시트). 모르면 None."""
+    table = sheetfacts.get("board_scrolls") or {}
+    return next((v for k, v in table.items() if worldmap.same_town(k, town)), None)
+
+
+def living_skills(bot: Bot) -> dict[str, int] | None:
+    """생활 스킬 레벨 {이름: 레벨} (CLI get_my_info). 모르면 None."""
+    me = bot.state.query("get_my_info") if bot.state.available() else None
+    rows = (me or {}).get("LivingSkills") if isinstance(me, dict) else None
+    if not rows:
+        return None
+    return {s["DisplayName"]: s.get("Level") or 0 for s in rows if isinstance(s, dict) and s.get("DisplayName")}
+
+
+def can_buy(scrolls: list[dict], skills: dict[str, int]) -> list[dict]:
+    """생활 스킬 레벨로 살 수 있는 스크롤. 스킬 이름을 모르는 조건은 살 수 있는 것으로 본다 (가서 본다)."""
+    return [s for s in scrolls if not s.get("skill") or s["skill"] not in skills or skills[s["skill"]] >= s["level"]]
+
+
+def _known(card: Card, names) -> str | None:
+    """카드가 시트의 어느 스크롤인가 (OCR 제목 열쇠가 시트 이름 열쇠를 품거나 그 반대)."""
+    k = card.key
+    return next((n for n in names if (nk := re.sub(r"[^0-9A-Za-z가-힣]", "", n)) and (nk in k or k in nk)), None)
+
+
+def buy_all(bot: Bot, c: dict, expect=None) -> list[str]:
     """보이는 제작 스크롤을 다 사고 목록을 내리기를 더 안 내려갈 때까지 → 산 물품 이름들.
-    산 카드는 '일시 품절' 로 바뀌어 다시 읽으면 빠진다. 다 산 줄 몰랐던 카드(구입 창 버튼이 다름)는 넘긴다(skip)."""
+    산 카드는 '일시 품절' 로 바뀌어 다시 읽으면 빠진다. 다 산 줄 몰랐던 카드(구입 창 버튼이 다름)는 넘긴다(skip).
+    expect: 이 상점의 제작 스크롤 이름들 (게임 시트) — 모두 본 뒤엔 목록을 더 내리지 않는다."""
     region = gd.region("board_cards")
     _close_panel(bot, c)  # 구입 창을 연 채 끊겼다 이어 하면 카드 칸이 가려져 있다
-    bought, skip, prev = [], set(), None
+    bought, skip, prev, seen = [], set(), None, set()
     for _ in range(c["max_pages"]):
         for _ in range(12):  # 한 화면 카드 8장 + 다시 읽기 여유
             cards = _cards(bot, region, c["buy_timeout"])
@@ -284,6 +314,11 @@ def buy_all(bot: Bot, c: dict) -> list[str]:
                 skip.add(card.key)
         else:
             raise NotSeen(f"게시판 카드를 너무 여러 번 눌러 봄 → {bot.snapshot('board_cards').name}")
+        if expect:
+            seen |= {n for k in cards if k.craft and (n := _known(k, expect))}
+            if len(seen) >= len(expect):
+                bot.log.debug(f"게시판: 제작 스크롤 {len(expect)}종을 다 봄 → 목록을 더 내리지 않음")
+                break
         ys = sorted(k.y for k in cards)
         if prev is not None and _same_view(prev, ys):
             break  # 더 안 내려감 = 끝
@@ -332,8 +367,15 @@ def _task(bot: Bot, cfg: dict) -> str:
     if not left:
         return "이번 주 이미 함"
     bot.background = False  # 클릭이 많다 — 게임을 앞에 둔다
-    got = []
+    got, skills = [], living_skills(bot)
     for town in left:
+        scrolls = scrolls_of(town)
+        if scrolls and skills is not None and not can_buy(scrolls, skills):
+            need = ", ".join(f"{s['name']} — {s['skill']} {s['level']}" for s in scrolls)
+            bot.log.info(f"{town} 게시판: 생활 스킬이 모자라 살 스크롤이 없음 ({need}) → 가지 않음")
+            week.add(slot, town)
+            got.append(f"{town} 스킬 부족")
+            continue
         if _shop_of(bot, town):
             bot.log.info(f"{town} 게시판 상점이 이미 열려 있음 → 거기서 이어 함")
         else:
@@ -341,7 +383,7 @@ def _task(bot: Bot, cfg: dict) -> str:
             go(bot, town, c)
             open_shop(bot, town, c)
         bot.step("board_buy", f"{town} 게시판 제작 스크롤 사기")
-        names = buy_all(bot, c)
+        names = buy_all(bot, c, [s["name"] for s in scrolls] if scrolls else None)
         leave(bot)
         week.add(slot, town)
         got.append(f"{town} {len(names)}종")

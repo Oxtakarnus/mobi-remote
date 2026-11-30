@@ -76,6 +76,9 @@ class FakeBot:
 
 
 class GiftTest(unittest.TestCase):
+    def tearDown(self):
+        daily_mission._locked.clear()  # 못 받는 멤버십 미션은 그날 계정 몫으로 남는다 — 시험끼리 섞이지 않게
+
     def test_middle_rows_are_not_skipped(self):
         bot = FakeBot([1, 2, 5, 6, 7, 9, 10])
         self.assertEqual(daily_mission.claim_gifts(bot, CFG["daily_mission"]), 7)
@@ -99,6 +102,18 @@ class GiftTest(unittest.TestCase):
         self.assertEqual(bot.opened, 0)  # 다시 열어 훑지 않음
         self.assertEqual(daily_mission.locked(bot), {"9", "10"})
         self.assertEqual(daily_mission.claimable(bot), [])
+        other = FakeBot([9, 10])  # 같은 날 다른 캐릭터 — 멤버십은 계정 몫이라 훑지 않는다
+        other.character = {"slot": 8}
+        other.find_all = lambda name: self.fail("목록을 훑음")
+        self.assertEqual(daily_mission.claim_gifts(other, c), 0)
+
+    def test_membership_titles_from_sheet(self):
+        """멤버십 전용 제목은 게임 시트가 먼저, 못 읽으면 설정의 손 목록."""
+        from unittest import mock
+        with mock.patch.object(daily_mission.sheetfacts, "get", return_value=["가", "나"]):
+            self.assertEqual(daily_mission.members_only({"membership": ["다"]}), {"가", "나"})
+        with mock.patch.object(daily_mission.sheetfacts, "get", return_value=None):
+            self.assertEqual(daily_mission.members_only({"membership": ["다"]}), {"다"})
 
     def test_nothing_to_claim_never_clicks(self):
         bot = FakeBot([])

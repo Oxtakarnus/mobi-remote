@@ -200,5 +200,95 @@ class LoadTest(unittest.TestCase):
             self.assertIsNone(A.table())
 
 
+class PreApplyTest(unittest.TestCase):
+    """지원하기 전에 가르기 (arbeit.pre_apply) — 표의 목표·가진 수·채집 목록·레시피 표·CLI 만들기 가름."""
+
+    def setUp(self):
+        from pathlib import Path
+        from mabi import craft
+        root = Path(__file__).resolve().parent.parent
+        craft.configure(root / "state", root / "data", None)
+        self.t = table()
+        self.bot = mock.MagicMock()
+
+    def _run(self, title, can, owned, made=None):
+        from mabi.craft import quick
+        from mabi.tasks.cli_make import Made
+        m = made or Made(True)
+        with mock.patch.object(arbeit.arbeitdata, "table", return_value=self.t),                 mock.patch.object(arbeit, "gatherable", return_value=can),                 mock.patch.object(arbeit.cli_make, "owned", return_value=owned),                 mock.patch.object(arbeit.cli_make, "check", return_value=m) as ck:
+            return arbeit.pre_apply(self.bot, title), ck, quick
+
+    def test_gatherable_or_owned_goes(self):
+        self.assertIsNone(self._run("밀이 부족해!", {"밀"}, {})[0])
+        self.assertIsNone(self._run("밀이 부족해!", set(), {"밀": 10})[0])
+
+    def test_not_obtainable_skips(self):
+        """채집도 제작도 안 되는 물품이 모자라면 지원하지 않는다."""
+        self.assertEqual(self._run("밀이 부족해!", set(), {"밀": 2})[0], "short")
+
+    def test_make_check_decides(self):
+        from mabi.craft import quick
+        from mabi.tasks.cli_make import Made
+        r, ck, _ = self._run("그리운 맛의 재현", {"달걀"}, {})
+        self.assertIsNone(r)
+        ck.assert_called_once_with(self.bot, {"달걀프라이": 1})
+        self.assertEqual(self._run("그리운 맛의 재현", {"달걀"}, {}, Made(False, quick.LONG))[0], "make_long")
+        self.assertEqual(self._run("그리운 맛의 재현", {"달걀"}, {}, Made(False, quick.SHORT))[0], "make_short")
+
+    def test_unknown_goes(self):
+        """모르면 늘 해 본다 — 표 없음·채집 목록·가진 수 모름·장비·제목이 같은 일들."""
+        self.assertIsNone(self._run("밀이 부족해!", None, {})[0])
+        self.assertIsNone(self._run("밀이 부족해!", set(), None)[0])
+        self.assertIsNone(self._run("질기고 튼튼한 장갑", set(), {})[0])
+        self.assertIsNone(self._run("국경 수비대 물자 보급", set(), {})[0])
+        self.assertIsNone(self._run("방고르 문게이트 정찰", set(), {})[0])
+
+
+class FindApplyTest(unittest.TestCase):
+    def test_skips_marked_cards(self):
+        """맨 위 카드가 건너뛸 일이면 그 아래 '지원하기' 를 누른다. 다 건너뛰면 SKIPPED_ALL."""
+        bot = mock.MagicMock()
+        bot.cfg = {"arbeit": {"list_pages": 1}}
+        items = [("밀이 부족해!", 700, 300), ("3시간 남음", 700, 330), ("지원하기", 1100, 400),
+                 ("그리운 맛의 재현", 700, 500), ("3시간 남음", 700, 530), ("지원하기", 1100, 600)]
+        with mock.patch.object(arbeit, "_buttons", return_value=items),                 mock.patch.object(arbeit.gd, "text", side_effect=lambda k: "남음"),                 mock.patch.object(arbeit.gd, "words", return_value=["기다려주세요"]):
+            self.assertEqual(arbeit._find_apply(bot, lambda t: t == "밀이 부족해!"), (1100, 600))
+            self.assertEqual(arbeit._find_apply(bot, lambda t: True), arbeit.SKIPPED_ALL)
+            self.assertEqual(arbeit._find_apply(bot, lambda t: False), (1100, 400))
+
+
+class PreSkipTest(unittest.TestCase):
+    def test_records_once_and_clears_when_doable(self):
+        r = arbeit._Round.__new__(arbeit._Round)
+        r.bot, r.skipped, r.verdicts, r.done, r.stuck, r.book = mock.MagicMock(), {}, {}, [], [], {}
+        with mock.patch.object(arbeit, "pre_apply", return_value="make_long") as pa, mock.patch.object(arbeit, "_note"):
+            self.assertTrue(r.pre_skip("밀이 부족해!"))
+            self.assertTrue(r.pre_skip("밀이 부족해"))   # OCR 이 조금 달라도 같은 카드 — 다시 가르지 않는다
+        pa.assert_called_once()
+        self.assertEqual(r.skipped, {"밀이 부족해!": "가공이 오래 걸림"})
+        r.verdicts = {}
+        with mock.patch.object(arbeit, "pre_apply", return_value=None), mock.patch.object(arbeit, "_note"):
+            self.assertFalse(r.pre_skip("밀이 부족해!"))
+        self.assertEqual(r.skipped, {})   # 앞에서 건너뛴 일인데 지금은 할 수 있다
+
+
+class SheetChannelTest(unittest.TestCase):
+    def test_sheet_fills_unknown_maps_only(self):
+        from mabi import packet_table as P
+        t = P.Table({"meta": {}, "known": [], "enums": {}, "channels": {"1": {"type": "Town"}}, "events": []})
+        with mock.patch.object(P, "_sheet_channels", {1: {"type": "X", "name": "시트"}, 2: {"type": "InstanceBattlefieldAssault",
+                                                                                          "name": "뱅가드브리치 - 여신의 뜰"}}):
+            self.assertEqual(t.channel(1), {"type": "Town"})   # 표에 있으면 표 그대로
+            self.assertEqual(t.channel(2)["type"], "InstanceBattlefieldAssault")
+            self.assertIsNone(t.channel(3))
+
+
+class SheetFactsTest(unittest.TestCase):
+    def test_not_configured(self):
+        from mabi import sheetfacts
+        with mock.patch.object(sheetfacts, "_cache_dir", None):
+            self.assertIsNone(sheetfacts.get("member_missions"))
+
+
 if __name__ == "__main__":
     unittest.main()

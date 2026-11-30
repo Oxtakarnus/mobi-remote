@@ -22,7 +22,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, QThread, Signal, Slot
 
-from mabi import arbeitdata, craft, errors, gamedata
+from mabi import arbeitdata, craft, errors, gamedata, sheetfacts
 from mabi.cache import QueryCache
 from mabi.calllog import CallLog
 from mabi.compat import LEVELS, Compat, cli_version, semver
@@ -129,6 +129,8 @@ class Api(DailyApi, CharsApi, QueueApi):
         self.qc = QueryCache(self.cli, paths.data / "cache")
         self.cd = craft.configure(paths.data, paths.resources / "data")
         arbeitdata.configure(paths.data / "cache")  # 아르바이트 표 (게임 리소스에서 처음 쓸 때 만든다)
+        sheetfacts.configure(paths.data / "cache")  # 시트에서 뽑는 작은 사실 (멤버십 전용 미션 등)
+        threading.Thread(target=self._sheet_channels, daemon=True, name="sheet-channels").start()
         self._init_queue()  # 작업 큐 (queue_api) — 카드 목록을 읽어 둔다
         self.shapes = Shapes(self.qc, self.cd)
         self.compat = Compat(self.cli, paths.data / "compat.json", LEGACY_SEED if LEGACY_SEED.exists() else None)
@@ -544,6 +546,14 @@ class Api(DailyApi, CharsApi, QueueApi):
                 return {"error": "게임 폴더에서 재질 그림을 꺼내지 못했습니다"}
             out.append([r.to_dict() for r in rs])
         return {"colors": out}
+
+    def _sheet_channels(self) -> None:
+        """패킷 표에 없는 맵을 게임 시트로 채운다 (처음 한 번 몇 초 — 시작을 막지 않게 따로 돈다)."""
+        from mabi import gamefiles, packet_table
+        gdir = gamefiles.game_dir()
+        if gdir:
+            n = packet_table.use_sheet_channels(self.paths.data / "cache", gdir)
+            log.info(f"맵 표: 게임 시트 맵 {n}개 (패킷 표에 없는 맵에 씀)")
 
     def freedraw_table(self) -> dict | None:
         """캐시샵 매일 무료 상품 표 (mabi.freedraw — 게임 시트에서 한 번 만들어 데이터 폴더에 둔다). 못 읽으면 None."""

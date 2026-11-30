@@ -234,6 +234,7 @@ class ArbeitTest(unittest.TestCase):
         bot.state.query.side_effect = query
         r = arbeit._Round.__new__(arbeit._Round)
         r.bot, r.skipped, r.stuck, r.done, r.panel, r.unconfirmed = bot, dict(skipped or {}), [], [], None, 0
+        r.verdicts, r.book = {}, {}
         return r
 
     def test_open_list_applies_without_reopening(self):
@@ -245,7 +246,7 @@ class ArbeitTest(unittest.TestCase):
             order.append("cli")
             return [self.quest("[긴급 의뢰] 사이드")] + ([self.quest("양털 납품")] if "apply" in order else [])
 
-        def apply_top(bot, at):
+        def apply_top(bot, at, skip=None):
             order.append("apply")
             self.assertEqual(at, (1756, 640))  # 맨 위 '지원하기'
             return True
@@ -270,7 +271,7 @@ class ArbeitTest(unittest.TestCase):
         r.bot.interrupt_n = 1
         with mock.patch.object(arbeit, "_apply_top", return_value=False) as top:
             self.assertFalse(r.apply_new())
-        top.assert_called_once_with(r.bot, None)
+        top.assert_called_once_with(r.bot, None, r.pre_skip)
         r.bot.state.query.assert_not_called()
 
     def test_closed_list_with_skipped_job_stops_without_reopening(self):
