@@ -83,6 +83,7 @@ def open_menu(bot: Bot, text_key: str, what: str, shot: str, menu_open: bool = F
         bot.to_main()
         bot.key("esc")
         bot.sleep(1.5, 1.8)
+        bot.close_event_popup()  # 메뉴 위에 뜬 이벤트 안내 창은 메뉴 항목 클릭을 먹는다 (11-30 필드 보스)
         if find(bot, want, region):
             break
         bot.clear_blockers(ocr=True)

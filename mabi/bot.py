@@ -758,6 +758,37 @@ class Bot:
             self.sleep(0.4, 0.6)
         return closed
 
+    def close_event_popup(self, hit=None) -> str:
+        """이벤트 안내 창 (콜라보 종료 안내 등 — 이벤트마다 그림이 달라 창마다 그림을 두지 않는다) 을 닫는다. 그런 창에 늘 있는
+        왼쪽 아래 '오늘 그만 보기' 로 알아보고 그것을 눌러 오늘은 다시 안 뜨게 한다 (사용자 11-30). 그래도 남으면 오른쪽 위
+        둥근 X, 그래도면 ESC. 메뉴(ESC) 위에 떠 '게임 종료'·메뉴 항목 클릭을 먹는다 (11-30 12:09 캐릭터 바꾸기 세 번 실패).
+        hit: 이미 찾은 '오늘 그만 보기' (없으면 지금 화면에서 찾는다). 닫았으면 한 일 글자, 창이 없으면 ''."""
+        lg = self.cfg["login"]
+        today, close_x = lg.get("event_today_hide"), lg.get("event_close_x")
+        if not (today and self.vision.has(today)):
+            return ""
+        hit = hit or self.vision.find(self.frame(), today)
+        if not hit:
+            return ""
+        how = "오늘 그만 보기"
+        self.click(hit)
+        self.sleep(0.8, 1.1)
+        frame = self.frame()
+        if self.vision.find(frame, today):
+            x = close_x and self.vision.has(close_x) and self.vision.find(frame, close_x)
+            if x:
+                how += " → X"
+                self.click(x)
+            else:
+                how += " → ESC"
+                self.key("esc")
+            self.sleep(0.8, 1.1)
+            if self.vision.find(self.frame(), today):
+                self.log.warning(f"이벤트 안내 창이 닫히지 않음 ({how}) → {self.snapshot('event_popup').name}")
+                return ""
+        self.log.info(f"이벤트 안내 창 닫음 ({how})")
+        return f"이벤트 안내 창 닫음 ({how})"
+
     def run_limit_popup(self) -> bool:
         """화면 위 가운데에 '너무 오랫동안 실행되고 있습니다 · 재시작' 창이 떠 있나 (run_limit_shown). 끊어도 되는 자리마다
         (mabi/restart.watch)와 실패했을 때(outcome.escalate) 본다. 그 자리는 판단에 쓰지 않는다 (ui.json covers).
@@ -918,6 +949,7 @@ class Bot:
             self.key("esc")
             try:
                 self.wait(ui["menu_quit"], timeout=5)
+                self.close_event_popup()  # 메뉴 위에 뜬 이벤트 안내 창이 '게임 종료' 클릭을 먹는다
                 break
             except StepTimeout:
                 if i == 2:
@@ -930,6 +962,8 @@ class Bot:
         dialog = ui["dialog_to_charselect"]
 
         def reopen():  # 메뉴가 닫혔으면 다시 연다
+            if self.close_event_popup():
+                return
             if not self.exists(ui["menu_quit"]) and not self.exists(dialog):
                 self.key("esc")
                 self.sleep(1.0, 1.3)

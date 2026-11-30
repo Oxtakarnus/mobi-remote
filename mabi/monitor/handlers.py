@@ -350,6 +350,8 @@ def notice(bot, ctx, seen):
 
 
 def event_popup(bot, ctx, seen):
+    if seen.hit.name == bot.cfg["login"].get("event_today_hide"):
+        return bot.close_event_popup(seen.hit) or None
     bot.click(seen.hit)
     bot.sleep(0.6, 1.0)
     return "새 이벤트 창 닫음"

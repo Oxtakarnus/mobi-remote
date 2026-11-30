@@ -30,7 +30,7 @@ TOUCH = "touch"                    # 던전 클리어 뒤 '화면을 터치해 �
 DEAD = "dead"                      # 내 캐릭터가 쓰러짐 (패킷 — 부활 창 열림)
 STELLA = "stella"                  # '오늘의 스텔라 픽' (하루 첫 접속)
 NOTICE = "notice"                  # 공지사항 웹 팝업 (ESC 로 닫힘)
-EVENT_POPUP = "event_popup"        # '새로운 이벤트' 안내 창 (회색 '닫기')
+EVENT_POPUP = "event_popup"        # '새로운 이벤트' 안내 창 (회색 '닫기') · 이벤트 안내 창 ('오늘 그만 보기')
 NETWORK = "network"                # '네트워크가 불안정' 창 ('시작 화면으로' · '다시 시도하기') — 언제 어디서든 뜰 수 있다
 NETWORK_EVERY = 15                 # 모르는 화면일 때 이 창을 글자로 찾아보는 간격 (초) — OCR 이 1~3초라 매번은 못 본다
 SERVER_DOWN = "server_down"        # '게임 서버와 연결이 끊어졌습니다 (ERROR 83)' — 점검 등. 게임을 끄고 일시정지 (restart.server_down)
@@ -169,7 +169,7 @@ def look(bot, frame=None, skip=(), ocr: bool = False) -> Seen:
     # 접속 직후 창들 — 오전 6시 뒤 첫 접속·캐릭터마다 뜰 수도 안 뜰 수도 있어 어느 일에서든 본다
     lg = bot.cfg["login"]
     for what, name in ((STELLA, lg.get("stella_title")), (NOTICE, lg.get("notice_webview")),
-                       (EVENT_POPUP, lg.get("event_popup_close"))):
+                       (EVENT_POPUP, lg.get("event_popup_close")), (EVENT_POPUP, lg.get("event_today_hide"))):
         if (m := f(name)):
             return Seen(what, m, frame=frame)
     if (m := f(bot.cfg["login"].get("attendance_skip"))):
