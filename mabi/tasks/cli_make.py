@@ -56,6 +56,14 @@ def check(bot: Bot, items: dict[str, int]) -> Made:
     return _check_all(bot, _snapshot(cd, qc), items)[0]
 
 
+def owned(bot: Bot) -> dict[str, int] | None:
+    """가진 물품 수 {이름: 개수} (get_items — 조회만). 장비·의상은 안 나온다. 조회가 안 되면 None."""
+    cd, _, qc = _tools(bot)
+    snap = _snapshot(cd, qc)
+    o = snap.get("owned")
+    return None if snap.get("error") or snap.get("stale") or not isinstance(o, dict) else o
+
+
 def check_alter(bot: Bot, names) -> quick.Check:
     """게임 안 가공 시설 창에서 가공하는 길의 가름 (quick.alter_check — CLI 로 만드는 길과 같은 기준, 조회만 — 무료).
     레시피 시간만으로 안 되거나 표에 없는 이름이면 조회하지 않는다 (가공 시설 창 카드 둘레 글자마다 묻는다 — handlers._alter_go).

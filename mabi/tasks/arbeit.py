@@ -6,7 +6,8 @@ NPC 대화·작별 화면·채집·제작·가공 창·던전 창)은 점검자(
   메인 화면에서 멈춤(이동·자동 진행·대화·전투 아님) → 퀘스트(J) → 아르바이트 → 그 일의 '진행하기' 다시
   채집 중이면 모자란 개수가 줄어드나, 일이 추적 칸에서 사라졌나(끝)
 
-수락한 아르바이트의 조건은 CLI get_quests 에 나온다 ('새록 버섯 포자 보유 10/10'). '보유' 조건을 못 채운 일은 진행하기를 누르면
+수락한 아르바이트의 조건은 CLI get_quests 에 나온다 ('새록 버섯 포자 보유 10/10'). 추적 칸이 비었거나 개수가 없으면
+게임 리소스의 아르바이트 표(mabi.arbeitdata — 제목별 '보유' 목표 물품·개수)로 채운다. '보유' 조건을 못 채운 일은 진행하기를 누르면
 '필요한 아이템이 없습니다' → 물품 줄 → '구하는 방법' 맨 위(추천)로 게임이 필요한 만큼만 채집한다 (구할 방법이 없으면 건너뜀). 끝났는지는 get_quests 에서 그 제목이 사라졌는지로 본다.
 버튼 색이 카드마다 달라(멤버십 노랑, 보통 초록) '지원하기'·'진행하기' 버튼과 카드 제목은 글자(OCR)로 찾는다.
 """
@@ -15,7 +16,7 @@ import re
 import time
 from dataclasses import dataclass, field
 
-from .. import craft, gamedata as gd, monitor, ocr, richtext
+from .. import arbeitdata, craft, gamedata as gd, monitor, ocr, richtext
 from ..bot import Bot
 from ..craft import quick
 from ..monitor import Ctx, Finish, detect as d
@@ -35,14 +36,16 @@ def accepted(bot: Bot, raw: bool = False) -> list[dict]:
     """수락해 둔 아르바이트 [{title, objectives}]. 아르바이트는 수락하면 '사이드' 로 고정(pinned_sub)된다.
     사람이 고정해 둔 사이드 퀘스트('[긴급 의뢰] 뱅가드 브리치' 등)도 pinned_sub 라 CLI 로는 못 가른다
     (2026-10-26: 그걸 아르바이트로 알고 진행하다 아르바이트 탭 맨 위 '요일' 카드를 눌러 알비 던전으로 감)
-    → 아르바이트 탭에서 본 카드 제목(bot.marks.arb_titles)에 있는 것만. 탭을 아직 안 봤거나 raw 면 걸러지지 않은 목록."""
+    → 아르바이트 탭에서 본 카드 제목(bot.marks.arb_titles)이나 아르바이트 표(arbeitdata)에 있는 것만.
+    raw 거나, 탭을 아직 안 봤고 표도 없으면 걸러지지 않은 목록."""
     qs = bot.state.query("get_quests") or []
     out = [{"title": q["QuestTitle"], "objectives": q.get("Objectives") or []}
            for q in qs if isinstance(q, dict) and q.get("Source") == "pinned_sub"]
-    known = bot.marks.arb_titles
-    if raw or known is None:
+    known, table = bot.marks.arb_titles, arbeitdata.table()
+    if raw or (known is None and table is None):
         return out
-    return [j for j in out if any(_same(j["title"], k) for k in known)]
+    return [j for j in out if (known is not None and any(_same(j["title"], k) for k in known))
+            or (table is not None and table.is_arbeit(j["title"]))]
 
 
 def _finished(bot: Bot, title: str) -> bool:
@@ -79,6 +82,56 @@ def short_counts(job: dict) -> dict[str, int]:
         if m and int(m.group(2)) > int(m.group(1)):
             out[_item_name(desc)] = int(m.group(2)) - int(m.group(1))
     return out
+
+
+def table_short(bot: Bot, title: str, names: list[str], counts: dict[str, int],
+                cli_known: bool = True) -> tuple[list[str], dict[str, int]]:
+    """모자란 물품 names · 개수 counts 를 아르바이트 표(제목별 '보유' 목표 개수)로 채운다 → (names, counts).
+    - 개수를 모르는 물품: 목표 − 가진 수 (get_items). 1개짜리는 모자라다고 나왔으면 1개 (가진 수를 안 물어도 된다).
+    - 모자란 물품을 하나도 모르고 CLI 조건이 아예 없으면 (지원 직후 추적 칸이 빔 등 — cli_known False):
+      모을 것이 한 번에 정해진 일만 표의 물품마다 목표 − 가진 수 (2026-11-30 '그리운 맛의 재현': 달걀프라이 1개를 몰라 건너뜀).
+    장비는 get_items 에 안 나와 가진 수를 모른다 → 1개짜리만. 표가 없거나 제목이 같은 일들의 목표가 다르면 그대로."""
+    table = arbeitdata.table()
+    need = table.needs(title, seen=names) if table is not None else None
+    if not need:
+        return names, counts
+    kinds = table.kinds(title)
+    names, counts = list(names), dict(counts)
+    shown = bool(names)   # 모자라다고 나온 물품이 있다 (CLI 조건·창 글자)
+    if shown:
+        todo = [n for n in names if n in need and not counts.get(n)]
+    elif not cli_known and table.phases(title) == 1:
+        todo = list(need)
+    else:
+        return names, counts
+    have = None
+    for n in todo:
+        goal, item = need[n], kinds.get(n) == "item"
+        if shown and goal == 1:
+            counts[n] = 1
+            continue
+        if not item:
+            continue
+        if have is None:
+            have = cli_make.owned(bot)
+            if have is None:
+                break
+        if goal > have.get(n, 0):
+            counts[n] = goal - have.get(n, 0)
+            if n not in names:
+                names.append(n)
+    if todo:
+        got = ", ".join(f"{n} {counts[n]}개" for n in todo if counts.get(n))
+        bot.log.info(f"아르바이트 '{title}': 표의 목표 개수로 채움 → {got or '모자란 것 없음·가진 수 모름'}")
+    return names, counts
+
+
+def job_short(bot: Bot, job: dict) -> dict[str, int]:
+    """수락한 일의 모자란 물품 {물품: 개수} — CLI 조건 '보유 a/b' 를 아르바이트 표로 채운 것 (table_short)."""
+    objs = job.get("objectives") or []
+    names, counts = table_short(bot, job["title"], [_item_name(d) for d in missing_items(job)], short_counts(job),
+                                cli_known=bool(objs))
+    return {n: counts[n] for n in names if counts.get(n)}
 
 
 def gatherable(bot: Bot) -> set[str] | None:
@@ -186,9 +239,10 @@ def made_only(names, can_gather=frozenset()) -> list[str]:
     return [n for n in names if n not in can_gather and table.makers(n)]
 
 
-def made_missing(job: dict, can_gather=frozenset()) -> dict[str, int]:
-    """모자란 물품 중 만들어야 하는 것과 모자란 개수 {물품: 개수} (CLI 조건 '보유 a/b' 와 레시피 표 — made_only)."""
-    short = short_counts(job)
+def made_missing(job: dict, can_gather=frozenset(), short: dict | None = None) -> dict[str, int]:
+    """모자란 물품 중 만들어야 하는 것과 모자란 개수 {물품: 개수} (CLI 조건 '보유 a/b' 와 레시피 표 — made_only).
+    short: 이미 구한 모자란 개수 (job_short — 아르바이트 표로 채운 것). 없으면 CLI 조건만."""
+    short = short_counts(job) if short is None else short
     return {n: short[n] for n in made_only(list(short), can_gather)}
 
 
@@ -400,11 +454,14 @@ def _job_ctx(bot: Bot, title: str, alter=()) -> Ctx:
     def missing(bot, ctx, seen):
         names = [_item_name(x) for x in missing_items(j)] if (j := job()) else []
         counts = short_counts(j) if j else {}
+        cli_known = bool(j and j["objectives"])
         if not names:  # CLI 가 조건을 주지 않음 (지원 직후·이 창이 떠 있는 동안) → 창에 뜬 물품 이름·개수로
             rows = popup_rows(bot, seen)
             names, counts = [n for n, _ in rows], {n: k for n, k in rows if k}
             read = ", ".join(n + (f" {counts[n]}개" if n in counts else "") for n in names)
             bot.log.info(f"아르바이트 '{title}': CLI 조건이 없어 창에서 모자란 물품을 읽음 → {read or '못 읽음'}")
+        # 개수를 못 읽었거나 아무것도 못 읽었으면 아르바이트 표의 목표 개수로 (이 창이 떴으니 무엇인가는 모자라다)
+        names, counts = table_short(bot, title, names, counts, cli_known=cli_known)
         return short_of(bot, ctx, names, counts) if names else None
 
     def alter_need():
@@ -912,7 +969,7 @@ class _Round:
         가공 '동작' 조건('옷감 가공 0/2')은 게임이 가공 시설 창으로 보내 거기서 정한다 (quick_alter)."""
         if "objectives" not in job:
             return True
-        items = made_missing(job, gatherable(self.bot) or frozenset())
+        items = made_missing(job, gatherable(self.bot) or frozenset(), job_short(self.bot, job))
         if not items:
             return True
         r = self.make(job["title"], items)
@@ -960,7 +1017,7 @@ class _Round:
     def can_make(self, job: dict) -> bool:
         """만들 물품 때문에 건너뛴 일을 지금은 할 수 있나 — 만들 물품이 안 모자라거나(가공 시설 창에서 건너뛴 일 포함) CLI 로
         만들 수 있으면 (조회만, cli_make.check)."""
-        items = made_missing(job, gatherable(self.bot) or frozenset())
+        items = made_missing(job, gatherable(self.bot) or frozenset(), job_short(self.bot, job))
         return not items or cli_make.check(self.bot, items).ok
 
     def record(self, title: str, r: str) -> None:

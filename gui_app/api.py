@@ -22,7 +22,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, QThread, Signal, Slot
 
-from mabi import craft, errors, gamedata
+from mabi import arbeitdata, craft, errors, gamedata
 from mabi.cache import QueryCache
 from mabi.calllog import CallLog
 from mabi.compat import LEVELS, Compat, cli_version, semver
@@ -128,6 +128,7 @@ class Api(DailyApi, CharsApi, QueueApi):
         self.cli.on_call = self.calllog.record
         self.qc = QueryCache(self.cli, paths.data / "cache")
         self.cd = craft.configure(paths.data, paths.resources / "data")
+        arbeitdata.configure(paths.data / "cache")  # 아르바이트 표 (게임 리소스에서 처음 쓸 때 만든다)
         self._init_queue()  # 작업 큐 (queue_api) — 카드 목록을 읽어 둔다
         self.shapes = Shapes(self.qc, self.cd)
         self.compat = Compat(self.cli, paths.data / "compat.json", LEGACY_SEED if LEGACY_SEED.exists() else None)
