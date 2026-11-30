@@ -126,7 +126,7 @@ def _slot(bot: Bot):
 
 
 def _texts(frame, key: str) -> list[str]:
-    return [nospace(t) for t, _, _ in find_texts(frame, gd.region(key))]
+    return [nospace(t) for t, _, _ in find_texts(frame, gd.region(key), strip=True)]  # 납작한 칸 — 빨리 (ocr.find_texts)
 
 
 def shop_title(bot: Bot, frame=None) -> str | None:
@@ -148,7 +148,7 @@ def is_town_shop(bot: Bot, town: str, title: str) -> bool:
     frame = bot.frame()
     x, y, w, h = gd.region("board_shop_title")
     for nw in TITLE_NARROW:
-        again = "".join(nospace(t) for t, _, _ in find_texts(frame, (x, y, min(w, nw), h)))
+        again = "".join(nospace(t) for t, _, _ in find_texts(frame, (x, y, min(w, nw), h), strip=True))
         if worldmap.similar(again, town) >= 0.6:
             bot.log.debug(f"게시판 상점 제목 '{title}' → 좁혀 다시 읽음 '{again}'")
             return True
@@ -163,11 +163,6 @@ def _panel_button(bot: Bot) -> str | None:
         if any(w in t for w in gd.words("board_panel")):
             return t
     return None
-
-
-def _panel_name(bot: Bot) -> str:
-    """열린 구입 창의 물품 이름 (로그용)."""
-    return "".join(_texts(bot.frame(), "board_panel_name"))
 
 
 def _close_panel(bot: Bot, c: dict) -> None:
@@ -225,21 +220,40 @@ def open_shop(bot: Bot, town: str, c: dict) -> None:
 
 
 def buy(bot: Bot, card: Card, c: dict) -> str | None:
-    """카드 하나를 남은 만큼 산다 → 산 물품 이름, 이번 주 다 샀으면 None. 골드 부족 등 실패 패킷이면 CannotProceed."""
+    """카드 하나를 남은 만큼 산다 → 산 물품 이름, 이번 주 다 샀으면 None. 골드 부족 등 실패 패킷이면 CannotProceed.
+    글자 읽기는 한 번에 1~3초라 (11-30 실측 — 스크롤 하나에 12초) 꼭 필요한 것만 읽는다: 구입 창 버튼은 한 번 읽은 것을
+    그대로 쓰고, 이름은 카드 제목으로, 됐는지는 패킷(shop.buy_ok)으로 본 뒤 창이 닫혔나만 확인한다."""
     bot.click((card.x, card.y))
-    if not _wait(lambda: _panel_button(bot) is not None, c["buy_timeout"], bot):
+    button = None
+
+    def opened() -> bool:
+        nonlocal button
+        button = _panel_button(bot)
+        return button is not None
+    if not _wait(opened, c["buy_timeout"], bot):
         raise NotSeen(f"카드 '{card.title}' 를 눌렀는데 구입 창이 안 뜸 → {bot.snapshot('board_panel').name}")
-    name = _panel_name(bot) or card.title
-    if gd.text("board_buy") not in (_panel_button(bot) or ""):
+    name = card.title
+    if gd.text("board_buy") not in button:
         bot.log.info(f"{name}: 이번 주 다 삼 (구입 창 버튼이 '구입하기' 가 아님)")
         _close_panel(bot, c)
         return None
-    mark = bot.packets.mark()
+    p = bot.packets
+    mark = p.mark()
     bot.key("shift+e")  # +10 — 남은 수만큼으로 맞춰진다
     bot.sleep(0.4, 0.6)
     bot.key("space")    # 구입하기
     end = time.monotonic() + c["buy_timeout"]
-    while time.monotonic() < end:
+    while p.ok and time.monotonic() < end:
+        if p.find("shop.buy_fail", mark):
+            raise CannotProceed(f"{name} 구입 실패 (패킷 — 골드 부족 등) → {bot.snapshot('board_buy_fail').name}")
+        if p.find("shop.buy_ok", mark):
+            # 구입 창이 닫혀야 다음 카드를 누를 수 있다 (창이 카드 칸을 가린다)
+            if not _wait(lambda: _panel_button(bot) is None, c["buy_timeout"], bot):
+                raise NotSeen(f"{name} 구입은 됐는데 구입 창이 닫히지 않음 → {bot.snapshot('board_buy').name}")
+            bot.log.info(f"{name}: 구입 성공 (패킷)")
+            return name
+        bot.sleep(0.2, 0.3)
+    while time.monotonic() < end:  # 패킷을 못 볼 때는 화면으로
         bot.sleep(0.5, 0.7)
         if bot.packets.find("shop.buy_fail", mark):
             raise CannotProceed(f"{name} 구입 실패 (패킷 — 골드 부족 등) → {bot.snapshot('board_buy_fail').name}")
@@ -293,16 +307,21 @@ def _known(card: Card, names) -> str | None:
     return next((n for n in names if (nk := re.sub(r"[^0-9A-Za-z가-힣]", "", n)) and (nk in k or k in nk)), None)
 
 
-def buy_all(bot: Bot, c: dict, expect=None) -> list[str]:
+def buy_all(bot: Bot, c: dict, expect=None, fresh: bool = False) -> list[str]:
     """보이는 제작 스크롤을 다 사고 목록을 내리기를 더 안 내려갈 때까지 → 산 물품 이름들.
     산 카드는 '일시 품절' 로 바뀌어 다시 읽으면 빠진다. 다 산 줄 몰랐던 카드(구입 창 버튼이 다름)는 넘긴다(skip).
-    expect: 이 상점의 제작 스크롤 이름들 (게임 시트) — 모두 본 뒤엔 목록을 더 내리지 않는다."""
+    expect: 이 상점의 제작 스크롤 이름들 (게임 시트) — 모두 보고 다룬 뒤엔 목록을 다시 읽거나 내리지 않는다.
+    fresh: 상점을 방금 열었다 (구입 창이 열려 있을 리 없어 확인하지 않는다)."""
     region = gd.region("board_cards")
-    _close_panel(bot, c)  # 구입 창을 연 채 끊겼다 이어 하면 카드 칸이 가려져 있다
+    if not fresh:
+        _close_panel(bot, c)  # 구입 창을 연 채 끊겼다 이어 하면 카드 칸이 가려져 있다
     bought, skip, prev, seen = [], set(), None, set()
+    handled: set[str] = set()  # 시트 이름 중 사거나 다 산 것으로 본 것
     for _ in range(c["max_pages"]):
         for _ in range(12):  # 한 화면 카드 8장 + 다시 읽기 여유
             cards = _cards(bot, region, c["buy_timeout"])
+            if expect:  # 이미 품절(이번 주 산 것)인 스크롤도 다룬 것
+                handled |= {n for k in cards if k.craft and k.state == SOLD and (n := _known(k, expect))}
             todo = [k for k in cards if k.craft and k.state != SOLD and k.key not in skip]
             if not todo:
                 break
@@ -312,6 +331,11 @@ def buy_all(bot: Bot, c: dict, expect=None) -> list[str]:
                 bought.append(name)
             else:
                 skip.add(card.key)
+            if expect and (n := _known(card, expect)):
+                handled.add(n)
+            if expect and handled >= set(expect):
+                bot.log.debug(f"게시판: 제작 스크롤 {len(expect)}종을 다 다룸 → 목록을 다시 읽지 않음")
+                return bought
         else:
             raise NotSeen(f"게시판 카드를 너무 여러 번 눌러 봄 → {bot.snapshot('board_cards').name}")
         if expect:
@@ -376,14 +400,16 @@ def _task(bot: Bot, cfg: dict) -> str:
             week.add(slot, town)
             got.append(f"{town} 스킬 부족")
             continue
+        fresh = False
         if _shop_of(bot, town):
             bot.log.info(f"{town} 게시판 상점이 이미 열려 있음 → 거기서 이어 함")
         else:
             bot.step("board_go", f"{town} 임무 게시판으로 이동")
             go(bot, town, c)
             open_shop(bot, town, c)
+            fresh = True
         bot.step("board_buy", f"{town} 게시판 제작 스크롤 사기")
-        names = buy_all(bot, c, [s["name"] for s in scrolls] if scrolls else None)
+        names = buy_all(bot, c, [s["name"] for s in scrolls] if scrolls else None, fresh=fresh)
         leave(bot)
         week.add(slot, town)
         got.append(f"{town} {len(names)}종")

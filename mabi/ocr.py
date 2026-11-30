@@ -103,12 +103,23 @@ def read_lines(img: np.ndarray) -> list[tuple[str, float, int]]:
     return sorted(out, key=lambda x: x[2])
 
 
-def find_texts(frame: np.ndarray, region=None) -> list[tuple[str, int, int]]:
+DET_SIDE = 736   # RapidOCR 글자 찾기는 그림의 짧은 변을 이만큼으로 키운다 (설정 limit_type min)
+STRIP = 300      # strip 일 때 짧은 변이 이보다 작은 칸은 아래·오른쪽을 검게 채워 정사각형에 가깝게 읽는다
+
+
+def find_texts(frame: np.ndarray, region=None, strip: bool = False) -> list[tuple[str, int, int]]:
     """region [x, y, w, h] (없으면 화면 전체) 안 글자 덩어리들 → [(글자, 가운데 x, 가운데 y)] 화면 좌표.
-    UI 배율이 바뀌어 템플릿·고정 좌표가 안 맞는 화면(환경 설정 등)에서 버튼을 글자로 찾을 때 쓴다. 1~3초."""
+    UI 배율이 바뀌어 템플릿·고정 좌표가 안 맞는 화면(환경 설정 등)에서 버튼을 글자로 찾을 때 쓴다. 1~3초.
+    strip: 납작한 칸(제목 줄·버튼 줄)을 빨리 읽는다. 엔진이 짧은 변을 DET_SIDE 로 키워 420x55 칸이 5620x736 이 되어
+    3~5초 걸렸다 (2026-11-30 게시판). 아래·오른쪽을 검게 채우면 0.3~0.9초, 게시판 샘플 글자는 같거나 더 낫게 읽혔다
+    ('콜헨게시판' 을 '게시판' 으로만 읽던 것도 바로 읽음). 채운 곳은 아래·오른쪽이라 좌표는 그대로다."""
     x, y, w, h = region or (0, 0, frame.shape[1], frame.shape[0])
+    img = frame[y:y + h, x:x + w]
+    if strip and min(h, w) < STRIP:
+        side = min(max(h, w), DET_SIDE)
+        img = cv2.copyMakeBorder(img, 0, max(0, side - h), 0, max(0, side - w), cv2.BORDER_CONSTANT, value=(0, 0, 0))
     try:
-        r = _rapid_engine()(frame[y:y + h, x:x + w], use_det=True, use_cls=False, use_rec=True)
+        r = _rapid_engine()(img, use_det=True, use_cls=False, use_rec=True)
     except ImportError:
         return []
     if getattr(r, "boxes", None) is None or not r.txts:
