@@ -12,6 +12,7 @@ from .. import cutpoint, whoami
 from ..bot import Bot
 from . import login, repair
 from .boss_skills import BossSkills
+from .scenes import SceneSkip
 from .login import current_name, name_matches
 
 
@@ -25,6 +26,7 @@ class Repeat:
     # 판을 그만두고 나가 처음부터 다시 들어간 결과 → 세는 칸: 쓰러짐 · 시간 초과 · 같이 하던 사람이 나감 (어비스 '파티원 퇴장 시 나감')
     AGAIN = {"dead": "deaths", "timeout": "retries", "left": "lefts"}
     character = None  # 고른 캐릭터 {slot, name} (__init__)
+    skip_scenes, scenes = False, None  # '연출은 항상 스킵' 과 그 넘기기 (__init__)
 
     def __init__(self, bot: Bot, cfg: dict, runs: int = 0, minutes: float = 0, on_event=lambda e: None,
                  character: dict | None = None, loot=None, iface=None):
@@ -32,7 +34,11 @@ class Repeat:
         self.runs, self.minutes, self.on_event = runs, minutes, on_event
         self.character, self.loot, self.iface = character, loot, iface  # iface: display.InterfaceFit (없으면 안 맞춤)
         self.unchecked = None  # 이름을 확인 못 한 채 이어 한 캐릭터 — recheck 가 확인한다
-        self.behind = bool(self.a.get("background", True))
+        # '연출은 항상 스킵' (카드 skipScenes → [종류] skip_scenes, 사용자 11-30) — 연출을 누르면 게임이 앞으로 나오니 처음부터
+        # 앞에 두고 돈다. 판 안 연출은 scenes 가 넘기고 (길게 눌러야 하는 그 주 첫 입장 연출도), 판 밖은 scene_skip 으로 점검자가
+        self.skip_scenes = bool(self.a.get("skip_scenes"))
+        self.behind = bool(self.a.get("background", True)) and not self.skip_scenes
+        self.scenes = SceneSkip(bot, "연출", press=True) if self.skip_scenes else None
         self.user_window = ctypes.windll.user32.GetForegroundWindow()  # 입장 뒤 되돌려 줄 창 (리모콘 등)
         self.below = float(self.a.get("repair_below", 0.05) or 0)  # 이 내구도 이하면 판 사이에 수리 (0 = 안 함)
         self.repaired_from = None  # 바로 앞 수리 직전 내구도 (repair.due)
@@ -89,7 +95,7 @@ class Repeat:
         self.emit(stage="play")
         return play(self.bot, self.a["run_timeout"], bool(self.a.get("revive", True)),
                     on_revive=lambda: (self.stat.__setitem__("revives", self.stat["revives"] + 1), self.emit(stage="play")),
-                    tick=self.skills.tick)
+                    tick=self.skills.tick, scenes=self.scenes)
 
     def cleared(self) -> None:
         self.stat["clears"] += 1
@@ -174,6 +180,9 @@ class Repeat:
         self.bot.check_in()
         self.bot.auto_clear = True
         self.setup()
+        if self.skip_scenes:
+            self.bot.scene_skip = True
+            self.bot.log.info("연출은 항상 넘김 → 게임을 앞에 두고 돈다")
         self.bot.background = False
         # 인터페이스는 접속 확인보다 먼저 (PC·80% 가 아니면 HUD 가 안 맞아 이름을 못 읽는다) — 콘텐츠 안이면 미뤘다가 접속 뒤에
         if self.iface:

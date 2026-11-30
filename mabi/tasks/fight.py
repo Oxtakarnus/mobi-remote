@@ -41,6 +41,7 @@ class Fight:
       → act_end(act) → 부활하지 않는 설정이면 쓰러짐 = 'dead' → before_watch(act) → watch (쓰러짐 '여기서 부활'·끼어든 창 —
       점검자) → 쓰러짐으로 끝났으면 dead_end(seen) → 부활했으면 on_revive 하고 다음 바퀴 → screen_end(seen)
       → 싸우는 중(fighting)이면 배고프면 먹기·tick(act) (보스전 궁극기·팔라딘 변신) → 시간 상한이면 timed_out().
+    scenes(scenes.SceneSkip)를 주면 연출이 시작될 때 기다림을 깨고 바퀴 맨 앞에서 넘긴다 ('연출은 항상 스킵').
     종류마다 다른 것만 덮어쓴다. 단계가 None 이 아닌 값을 돌려주면 그것이 결과 (0 도 결과 — 드릴의 못 깸),
     NEXT 면 다음 바퀴로. 필드 보스·뱅가드는 패킷 기다림 없이 화면을 짧게 보는 다른 꼴이라 따로 돈다."""
     NEXT = object()
@@ -48,8 +49,8 @@ class Fight:
     IDLE = 3.0    # 패킷이 없거나 모를 때 쉬는 시간 (초)
     KIND, WHAT = "dungeon", "진행 중"  # 점검자 Ctx 이름
 
-    def __init__(self, bot: Bot, timeout: float, revive: bool = True, on_revive=None, tick=None):
-        self.bot, self.revive, self.on_revive, self.tick = bot, revive, on_revive, tick
+    def __init__(self, bot: Bot, timeout: float, revive: bool = True, on_revive=None, tick=None, scenes=None):
+        self.bot, self.revive, self.on_revive, self.tick, self.scenes = bot, revive, on_revive, tick, scenes
         self.start = time.monotonic()
         self.end = self.start + timeout
         from .. import monitor
@@ -88,11 +89,17 @@ class Fight:
         return "timeout"
 
     # ---- 공통
+    def _wake(self, s) -> bool:
+        return self.wake(s) or (self.scenes is not None and self.scenes.due(s))
+
     def run(self):
         bot = self.bot
         while True:
-            if bot.wait_packet(self.wake, self.WAKE) is None:
+            if bot.wait_packet(self._wake, self.WAKE) is None:
                 bot.sleep(self.IDLE)
+            if self.scenes is not None and self.scenes.due():
+                self.scenes.run()
+                continue
             r = self.packet_end()
             if r is self.NEXT:
                 continue

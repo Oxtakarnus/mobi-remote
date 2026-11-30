@@ -485,7 +485,7 @@ def revive_here(bot: Bot) -> bool:
 
 
 def play(bot: Bot, run_timeout: float, revive: bool = True, on_revive=lambda: None, tick=lambda act: False,
-         member_leave: bool = False) -> str:
+         member_leave: bool = False, scenes=None) -> str:
     """어비스 안에서 끝날 때까지 지켜본다. 'clear' | 'dead' | 'timeout' | 'left'.
     쓰러지면 revive 일 때 '여기서 부활' 하고 이어 한다 (못 하면 'dead' → 나가서 처음부터).
     배고프면 그때마다 음식을 먹는다 (어비스 반복은 일일 숙제의 하루 횟수 제한 없이).
@@ -494,17 +494,19 @@ def play(bot: Bot, run_timeout: float, revive: bool = True, on_revive=lambda: No
     흩어진 물길은 예외로 투창병 속성 패턴과 비틀린 송곳니 격류를 맡는다 — 내가 대상이 되거나 격류가 나오면
     패킷이 기다림을 깨우고 바로 움직인다 (tasks/spear).
     member_leave 면 판 도중 같이 하던 사람이 나갈 때 'left' (AbyssPlay.member_left — 나가서 처음부터는 부르는 쪽).
+    scenes: 연출 넘기기 ('연출은 항상 스킵' — Repeat.scenes, 없으면 연출을 기다린다).
     뼈대는 fight.Fight, 어비스만 다른 것은 AbyssPlay."""
-    return AbyssPlay(bot, run_timeout, revive, on_revive, tick, member_leave=member_leave).run()
+    return AbyssPlay(bot, run_timeout, revive, on_revive, tick, member_leave=member_leave, scenes=scenes).run()
 
 
 class AbyssPlay(Fight):
     KIND, WHAT = "abyss", "판 진행"
 
-    def __init__(self, bot: Bot, *a, member_leave: bool = False):
+    def __init__(self, bot: Bot, *a, member_leave: bool = False, scenes=None):
         self.mark = bot.packets.mark()
-        super().__init__(bot, *a)
+        super().__init__(bot, *a, scenes=scenes)
         self.spear = SpearDodge(bot)
+        self.spear.scene_off = scenes is not None  # 연출을 모두 넘기면 물결 보스 연출도 그쪽이
         self.here = True
         self.member_leave = member_leave
         # 같이 하던 사람이 나갔나는 이 맵에 들어온 때부터 본다 — 판을 지켜보기 전(입장 연출 중)에 나간 사람도

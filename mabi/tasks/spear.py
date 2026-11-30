@@ -20,6 +20,7 @@ from .. import keys
 from ..bot import Bot
 from ..spear import WAVE_DELAY, WAVE_SECS, SpearState, along, exits, wave_line
 from ..tictactoe import O_AT, O_WINDOW
+from . import scenes
 
 TOL = 1.0          # 도착 (목표점에서)
 NEAR_SPEAR = 4.0   # 투창병 근처
@@ -43,17 +44,8 @@ CAMERA_SWITCH = 0.5     # 자동 → 수동으로 바꾸고 아이콘을 다시 
 QUEST_AT = (8, 52)  # '퀘스트 +' 머리 그림 왼쪽 위 → 추적 칸 첫 퀘스트 제목 끝쪽 (제목은 오른쪽 맞춤이라 길이와 상관없이 글자 위)
 CAMP_AUTO = 6.0    # 보스방 갈 때는 더 길게 — 4초로는 덜 돌아간 채 고정될 때가 있었다 (사용자 11-03). 8초는 빠른 캐릭터가
                    # 그 안에 보스방에 들어가 두 번째 Z 가 보스 등장 연출에 묻혀 자동 카메라로 남았다 (11-04 14:34, 사용자)
-SCENE_FIND = 10.0  # 보스 등장 연출의 넘기기 버튼을 찾는 상한 — 버튼이 늦게 뜰 때가 있다 (11-19 14:00 5초로는 못 찾음)
-SCENE_TAKES = 2.0  # 누른 뒤 연출이 끝나길(패킷) 기다리는 초 — 안 끝나고 버튼이 남아 있으면 다시 누른다
-SCENE_CLICKS = 3
-SCENE_DELAY = 0.5  # 처음 누를 땐 버튼을 보고(또는 버튼 자리를 누르기로 하고) 이만큼 더 기다린다 — 버튼이 막 뜬 때 누른 것이
-                   # 클릭 효과는 났는데 안 먹었다 (11-19 16:26 '버튼 1.1초' 헛방, 같은 1.1초에 4번은 먹음 — 사용자 0.5초 늦추기)
-# HUD 가 사라진 뒤 버튼이 뜨기까지 틈이 있다 (11-19 15:23 화면: 연출이 어둡게 시작해 0.3초 넘게 버튼 없음) — 그 틈에 버튼 자리를
-# 누르면 안 먹고 SCENE_TAKES 를 버린다 (15:07·15:18 첫 누름이 안 먹고 4초대 두 번째에 넘어감 — 이 틈으로 봄). 그래서 이만큼 HUD 가 없는데도
-# 버튼 그림이 안 맞을 때만 그 자리를 누른다
-SCENE_SPOT_AFTER = 1.5
-# '장면 넘기기' 자리 (기준 1920x1080, 11-19 13:30 버튼을 찾아 누른 자리). 평소 화면에선 미니맵 위라 HUD 가 사라진 뒤에만 누른다
-SCENE_SKIP_XY = (1805, 44)
+# 보스 등장 연출 넘기기는 tasks/scenes (어비스·레이드 '연출은 항상 스킵' 과 같이 쓴다)
+SCENE_SPOT_AFTER, SCENE_SKIP_XY = scenes.SPOT_AFTER, scenes.SKIP_XY
 # 격류 피하기 (사용자 11-19: 격류가 가운데를 넘었거나 캐릭터 가까이 왔을 때 가까운 균열로 — 일찍 타면 건너편이 아직 격류)
 NEAR_HIT = 6.0    # 격류 앞머리가 이만큼 가까이 오면 균열로 출발 (가운데 전이라도)
 NEAR_STEP = 2.5   # 균열 앞에서 기다리는데 격류가 이만큼 붙으면 가운데 전이라도 밟는다 (밀리며 맞느니)
@@ -131,6 +123,19 @@ def _per_map(name: str):
                     lambda self, v: setattr(self.bot.packets.spear, name, v))
 
 
+class _MapScene:
+    """SceneSkip 이 넘겨 본 것을 맵 상태(SpearState)에 둔다 — SpearDodge 의 scene_seen·scene_tried 그대로."""
+
+    def __init__(self, dodge):
+        object.__setattr__(self, "_d", dodge)
+
+    def __getattr__(self, name):
+        return getattr(self._d, name)
+
+    def __setattr__(self, name, v):
+        setattr(self._d, name, v)
+
+
 class SpearDodge:
     camera_set = _per_map("camera_set")     # 카메라를 맞췄나
     camp_camera = _per_map("camp_camera")   # 보스방 갈 때 카메라를 다시 맞췄나
@@ -140,8 +145,12 @@ class SpearDodge:
     scene_tried = _per_map("scene_tried")   # 보스 등장 연출을 넘겨 봤나 (넘기기를 눌렀다)
     scene_seen = _per_map("scene_seen")     # 넘기기 버튼을 찾아본 연출 (그 연출이 시작된 때)
 
+    scene_off = False  # 판 전체의 연출 넘기기(Repeat.scenes)가 맡으면 True
+
     def __init__(self, bot: Bot):
         self.bot = bot
+        self.scenes = scenes.SceneSkip(bot, "물결: 보스 등장 연출", boss_only=True, once_per_map=True,
+                                       state=_MapScene(self), tag="spear_scene")
         self.calib = CALIB  # W·D 가 가는 맵 방향
         self._cli_pos, self._cli_at = None, -1e9  # pos_loose 가 CLI 로 본 내 자리
 
@@ -237,61 +246,12 @@ class SpearDodge:
 
     def scene_due(self) -> bool:
         """보스 등장 연출 중이고 이 맵에서 아직 안 넘겼다. 물결은 어차피 게임을 앞에 두고 돌아 넘겨도 된다 (사용자 11-03)
-        — 다른 어비스는 연출을 기다린다 (Bot.scene_skip)."""
-        s = self.bot.packets.state
-        return bool(s.entered_at and s.cutscene and s.boss_scene and self.scene_tried != s.entered_at
-                    and self.scene_seen != s.changed_at.get("cutscene"))
+        — 다른 어비스는 '연출은 항상 스킵' 을 켰을 때만 넘긴다 (Repeat.scenes — 켰으면 그쪽이 맡아 여기선 안 본다)."""
+        return not self.scene_off and self.scenes.due()
 
     def skip_scene(self) -> None:
-        """'장면 넘기기' 를 누르고 연출이 끝나는지(패킷 cutscene.end·abort) 본다. 연출 패킷이 와도 화면에 연출이 뜨기까지
-        2초 넘게 걸리고 (11-19 13:30 블랙박스 — 1초 뒤엔 아직 평소 화면), 반투명 버튼 그림은 안 맞을 때가 있다 (14:00·14:11).
-        그래서 버튼이 보이면 그 버튼을, 안 보여도 HUD 가 사라진 지 SCENE_SPOT_AFTER 초가 지났으면 연출 화면이 뜬 것으로 보고
-        버튼 자리를 누른다 (사용자 11-19 — 버튼을 찾기보다 그 자리를). 그 자리는 평소 화면에선 미니맵이라 HUD 가 보이는 동안은 누르지 않는다.
-        누른 뒤 안 끝나면 다시 (SCENE_CLICKS 번까지).
-        버튼을 못 찾은 연출은 그 연출만 넘어가고, 같은 맵에서 다음 연출이 오면 또 찾는다 — 보스 연출 앞에 넘기기 없는
-        연출이 끼면 그것만 보고 끝내 정작 보스 연출을 못 넘길 수 있다."""
-        bot = self.bot
-        self.scene_seen = bot.packets.state.changed_at.get("cutscene", 0.0)
-        start = time.monotonic()
-        clicks = 0
-        gone_at = None  # HUD 가 사라진 때 (연출 화면이 뜬 때)
-        tries: list[str] = []  # 누른 것마다 '어떻게 몇 초' — 첫 번째가 안 먹은 까닭을 로그로 가리려고
-        while bot.packets.state.cutscene and time.monotonic() < start + SCENE_FIND and clicks < SCENE_CLICKS:
-            frame = bot.frame()
-            hit = bot.skip_button(frame)
-            if bot.at_main(frame):
-                gone_at = None
-            elif gone_at is None:
-                gone_at = time.monotonic()
-            if hit and hit[0] == "scene":
-                where, how = hit[1], "버튼"
-            elif gone_at is not None and time.monotonic() - gone_at >= SCENE_SPOT_AFTER:
-                where, how = SCENE_SKIP_XY, "버튼 자리"
-            else:
-                time.sleep(0.3)
-                continue
-            if not clicks:
-                time.sleep(SCENE_DELAY)
-                if not bot.packets.state.cutscene:
-                    break
-            clicks += 1
-            found = time.monotonic() - start
-            tries.append(f"{how} {found:.1f}초")
-            self.scene_tried = bot.packets.state.entered_at
-            bot.click(where)
-            if bot.wait_packet(lambda st: not st.cutscene, SCENE_TAKES):
-                again = f" · {clicks}번 누름: {' → '.join(tries)}" if clicks > 1 else ""
-                bot.log.info(f"물결: 보스 등장 연출 넘김 ({how} {found:.1f}초 · 끝남 {time.monotonic() - start:.1f}초{again})")
-                return
-        if not bot.packets.state.cutscene:
-            if clicks:
-                bot.log.info(f"물결: 보스 등장 연출 넘김 ({clicks}번 누름 · 끝난 것은 화면으로)")
-            return
-        if clicks:
-            bot.log.warning(f"물결: 넘기기를 {clicks}번 눌러도 보스 등장 연출이 이어짐 ({' → '.join(tries)}) → 끝나길 기다림 "
-                            f"({bot.snapshot('spear_scene').name})")
-        else:
-            bot.log.info(f"물결: 보스 등장 연출의 넘기기 버튼을 못 찾음 — 끝나길 기다림 ({bot.snapshot('spear_scene').name})")
+        """'장면 넘기기' 를 누르고 연출이 끝나는지(패킷 cutscene.end·abort) 본다 (scenes.SceneSkip — 한 맵에 한 번)."""
+        self.scenes.run()
 
     def run(self) -> None:
         st = self.st

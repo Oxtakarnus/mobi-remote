@@ -17,6 +17,8 @@ FIELDS = ["id", "via", "name", "label", "recipe", "target", "status", "note",
           # 어비스 카드의 고정 파티 역할(partyRole: leader·member)과 함께하기 파티원 퇴장 시 나감(memberLeave).
           # 빠지면 다시 켰을 때 고정 파티 카드가 우연한 만남 함께하기로 돈다
           "partyRole", "memberLeave",
+          # 어비스·레이드 카드의 '연출은 항상 스킵' (게임을 앞에 두고 돈다). 빠지면 다시 켰을 때 연출을 기다린다
+          "skipScenes",
           # 한 번 하는 행동 카드 (kind='action' — 제작·채집·가공·수령·연주 버튼)
           "act", "command", "body", "detail", "skipConfirm",
           # 제작·채집·가공 카드가 처음 집을 때 기억한 캐릭터 (queue_api.card_character). 빠지면 다시 켰을 때 잊어

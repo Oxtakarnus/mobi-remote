@@ -315,7 +315,7 @@ class DailyApi:
                 "slot": int(a["slot"]), "chars": [{"slot": c["slot"], "name": c["name"]} for c in prof.chars(self.paths)],
                 "minutes": float(a["minutes"]), "dungeons": abyss.dungeons(), "frontOnly": list(abyss.FRONT_ONLY),
                 "revive": bool(a["revive"]), "mode": a.get("mode") or self._rep_default("abyss", "mode"),
-                "memberLeave": bool(a.get("member_leave")),
+                "memberLeave": bool(a.get("member_leave")), "skipScenes": bool(a.get("skip_scenes")),
                 "partyRole": a.get("party_role") or "",
                 "difficulties": abyss.difficulties(),
                 "running": self._alive_now(self._rep("abyss").thread)}
@@ -366,6 +366,7 @@ class DailyApi:
         return {"raid": r["raid"], "difficulty": r.get("difficulty") or self._rep_default("raid", "difficulty"),
                 "slot": int(r["slot"]),
                 "runs": int(r["runs"]), "minutes": float(r["minutes"]), "revive": bool(r["revive"]),
+                "skipScenes": bool(r.get("skip_scenes")),
                 "mode": r.get("mode") or self._rep_default("raid", "mode"), "raids": list(raids),
                 "difficulties": raids, "running": self._alive_now(self._rep("raid").thread)}
 
@@ -407,6 +408,7 @@ class DailyApi:
             a["runs"] = max(0, int(v.get("runs") or 0))
             a["minutes"] = max(0, int(v.get("minutes") or 0))
             a["revive"] = v.get("revive") is not False
+            a["skip_scenes"] = v.get("skip_scenes") is True  # 연출은 항상 스킵 (없으면 끔 — 뒤에서 돌 수 있게)
             if kind == "abyss":  # 파티원 퇴장 시 나감 — 어비스 함께하기만 (없으면 끔)
                 a["member_leave"] = v.get("member_leave") is True
             a["party_role"] = v.get("party_role") if v.get("party_role") in ("leader", "member") else ""  # 고정 파티

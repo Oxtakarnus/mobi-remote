@@ -293,7 +293,8 @@ class AbyssKind(Kind):
         role = cls.PARTY_ROLES.get(x.get("partyRole"))
         return (f"{x.get(cls.place())} {x.get('difficulty')}{mode}" + (f" · 고정 파티 {role}" if role else "")
                 + f" · {lim or '멈출 때까지'}" + (" · 쓰러지면 나감" if x.get("revive") is False else "")
-                + (" · 파티원 퇴장 시 나감" if x.get("memberLeave") else ""))
+                + (" · 파티원 퇴장 시 나감" if x.get("memberLeave") else "")
+                + (" · 연출 스킵" if x.get("skipScenes") else ""))
 
     # 고정 파티 역할 (카드 partyRole). 함께하기(mode 'party', 무작위 매칭)와는 다른 것이다.
     # 파티장은 입장·반복, 파티원은 기다리다 입장 준비 창이 뜨면 준비 (mabi.tasks.party)
@@ -361,6 +362,7 @@ class AbyssKind(Kind):
             "slot": it.get("slot"), place: it.get(place), "difficulty": it.get("difficulty"), "mode": it.get("mode"),
             "runs": runs, "minutes": minutes, "revive": it.get("revive") is not False,
             "party_role": it.get("partyRole") or "", "member_leave": it.get("memberLeave") is True,
+            "skip_scenes": it.get("skipScenes") is True,
             "interface": fit and not q.session.get("iface")}, on_event)
         t.join()
         q.patch(it["id"], {"doneRuns": int(it.get("doneRuns") or 0) + last["clears"],

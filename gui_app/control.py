@@ -94,7 +94,7 @@ def _card(x: dict) -> dict:
             out[k] = v[k]
     if isinstance(v.get("bar"), (int, float)):
         out["bar"] = v["bar"]
-    for k in ("slot", "chars", "dungeon", "raid", "difficulty", "runs", "mode", "memberLeave", "only"):
+    for k in ("slot", "chars", "dungeon", "raid", "difficulty", "runs", "mode", "memberLeave", "skipScenes", "only"):
         if x.get(k) not in (None, "", []):
             out[k] = x[k]
     return out
@@ -165,11 +165,13 @@ class Commands:
             Command("abyss", "어비스 반복 카드를 큐 뒤에 넣는다 (쉬고 있으면 바로 시작)", self.abyss,
                     {"slot": slot, "dungeon": "던전 이름 (options 의 abyss)", "runs": runs,
                      "difficulty": "(선택) 난이도 — 비우면 리모콘 설정대로", "mode": mode,
-                     "member_leave": "(선택) true 면 함께하기에서 판 도중 같이 하던 사람이 나갈 때 나도 나가서 입장부터 다시"},
+                     "member_leave": "(선택) true 면 함께하기에서 판 도중 같이 하던 사람이 나갈 때 나도 나가서 입장부터 다시",
+                     "skip_scenes": "(선택) true 면 연출을 항상 넘긴다 (게임을 앞에 두고 돈다)"},
                     act=True),
             Command("raid", "레이드 반복 카드를 큐 뒤에 넣는다 (쉬고 있으면 바로 시작)", self.raid,
                     {"slot": slot, "raid": "레이드 이름 (options 의 raid)", "runs": runs,
-                     "difficulty": "(선택) 난이도 — 비우면 리모콘 설정대로", "mode": mode}, act=True),
+                     "difficulty": "(선택) 난이도 — 비우면 리모콘 설정대로", "mode": mode,
+                     "skip_scenes": "(선택) true 면 연출을 항상 넘긴다 (게임을 앞에 두고 돈다)"}, act=True),
             Command("goal", "제작·가공·채집 목표 카드를 큐 뒤에 넣는다 — 이것을 새로 N개 (재료 채집·가공 사슬은 카드가 정함, "
                     "가공을 오래 기다릴 때는 아래 카드를 먼저 돌리다 돌아옴)", self.goal,
                     {"name": "만들 것 이름 (아이템·가공품·채집물)", "target": "새로 만들 개수",
@@ -363,7 +365,8 @@ class Commands:
         return self._start({"kind": kind, "label": f"{title} · {name or '지금 캐릭터'}", "slot": slot, place: where,
                             "difficulty": difficulty, "runs": _int(a, "runs", 0), "minutes": 0, "revive": True,
                             **({"mode": mode} if mode else {}),
-                            **({"memberLeave": True} if kind == "abyss" and a.get("member_leave") is True else {})})
+                            **({"memberLeave": True} if kind == "abyss" and a.get("member_leave") is True else {}),
+                            **({"skipScenes": True} if a.get("skip_scenes") is True else {})})
 
     def abyss(self, a: dict) -> dict:
         return self._repeat("abyss", a)

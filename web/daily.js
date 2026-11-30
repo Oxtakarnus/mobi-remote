@@ -640,6 +640,7 @@ async function loadAbyss() {
   $('#ab-minutes').value = a.minutes;
   $('#ab-revive').checked = a.revive !== false;
   $('#ab-left').checked = !!a.memberLeave;
+  $('#ab-scene').checked = !!a.skipScenes;
   $('#ab-mode').value = a.partyRole || a.mode;
   paintAbyssMode();
   abyssFrontOnly = a.frontOnly || [];
@@ -652,12 +653,14 @@ async function loadAbyss() {
 /* 고른 던전이 뒤에서 돌 수 있나 — 흩어진 물길은 패턴 이동 때문에 게임을 앞에 두고만 돈다 (abyss.FRONT_ONLY) */
 let abyssFrontOnly = [];
 function paintAbyssBg() {
-  const front = abyssFrontOnly.includes($('#ab-dungeon').value);
+  const pattern = abyssFrontOnly.includes($('#ab-dungeon').value);
+  const front = pattern || $('#ab-scene').checked;
   const el = $('#ab-bg');
   el.textContent = front ? '백그라운드 불가' : '백그라운드 가능';
   el.className = 'pill ab-bg ' + (front ? 'pill-warn' : 'pill-ok');
-  el.title = front
+  el.title = pattern
     ? '패턴(투창·틱택토) 때 캐릭터를 직접 움직여야 해서 게임을 앞에 둔 채로 돕니다'
+    : front ? '연출을 넘기려면 게임이 앞에 있어야 해서 앞에 둔 채로 돕니다'
     : '입장할 때만 게임을 앞으로 가져오고, 그 뒤로는 다른 창에 가려져 있어도 됩니다 (작업 표시줄로 내리면 안 됨)';
 }
 
@@ -707,6 +710,7 @@ function repeatSpec(kind, pre, title, place) {
     ...(role ? { partyRole: role } : {}),
     runs: Number($(pre + '-runs').value) || 0, minutes: Number($(pre + '-minutes').value) || 0,
     revive: $(pre + '-revive').checked,
+    ...($(pre + '-scene').checked ? { skipScenes: true } : {}),
   };
 }
 
@@ -730,7 +734,7 @@ function abyssAmount(x) {
   const lim = [x.runs ? x.runs + '판' + (x.doneRuns ? ' (' + x.doneRuns + '판 함)' : '') : '',
     x.minutes ? x.minutes + '분' : ''].filter(Boolean).join(' · ');
   return x.dungeon + ' ' + x.difficulty + (x.partyRole ? ' ' + PARTY_ROLE[x.partyRole] : x.mode ? ' ' + MODE_NAME[x.mode] : '') + ' · ' + (lim || '멈출 때까지') + (x.revive === false ? ' · 쓰러지면 나감' : '')
-    + (x.memberLeave ? ' · 파티원 퇴장 시 나감' : '');
+    + (x.memberLeave ? ' · 파티원 퇴장 시 나감' : '') + (x.skipScenes ? ' · 연출 스킵' : '');
 }
 
 
@@ -782,6 +786,7 @@ async function loadRaid(chars) {
   $('#rd-runs').value = r.runs;
   $('#rd-minutes').value = r.minutes;
   $('#rd-revive').checked = r.revive !== false;
+  $('#rd-scene').checked = !!r.skipScenes;
   $('#rd-mode').value = r.mode;
   paintRaidRunning(r.running);
 }
@@ -818,6 +823,7 @@ bindStartQueue('dl', dailySpec, (it) => startHomework(it, true), () => {
 $('#opt-fit-display').addEventListener('change', () => mm.daily.saveSettings({ fit_display: $('#opt-fit-display').checked }));
 $('#opt-restart-auto').addEventListener('change', () => mm.daily.saveSettings({ restart_auto: $('#opt-restart-auto').checked }));
 $('#ab-dungeon').addEventListener('change', paintAbyssBg);
+$('#ab-scene').addEventListener('change', paintAbyssBg);
 $('#ab-mode').addEventListener('change', paintAbyssMode);
 bindStartQueue('ab', abyssSpec, (it) => startRepeat(it, '어비스'));
 $('#ab-stop').addEventListener('click', () => mm.daily.abyssStop());

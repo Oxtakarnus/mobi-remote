@@ -12,7 +12,7 @@
 함께하기 판 중간(전멸 등)의 나가기 창은 '레이드에서 퇴장하시겠습니까?' 아래 '취소 / 포기하기'(Space) — 필드(콜헨)로 나온다.
 장비 내구도가 낮으면 나가기 창에서 '파티&던전 나가기'(필드로) → 대장간 수리 → 메뉴에서 다시 입장.
 연출은 넘기지 않고 기다린다 — '장면 넘기기' 는 클릭이라 뒤에서 돌던 게임이 앞으로 나온다 (2026-10-28 사용자).
-게임을 앞에 둔 채 돌리면(background 끔) 넘긴다.
+게임을 앞에 둔 채 돌리면(background 끔) 넘긴다. '연출은 항상 스킵' 을 켜면 게임을 앞에 두고 돌며 판 안 연출도 넘긴다 (Repeat.scenes).
 """
 import time
 
@@ -279,11 +279,13 @@ def wait_matched(bot: Bot, timeout: float) -> bool:
     return False
 
 
-def play(bot: Bot, run_timeout: float, revive: bool = True, on_revive=lambda: None, tick=lambda act: False) -> str:
+def play(bot: Bot, run_timeout: float, revive: bool = True, on_revive=lambda: None, tick=lambda act: False,
+         scenes=None) -> str:
     """레이드 맵에서 보스를 잡을 때까지. 'clear' | 'dead' | 'timeout'.
     쓰러지면 '여기서 부활' (점검자 — abyss.revive_here, 부활 횟수를 다 쓰면 'dead'). 배고프면 먹는다.
-    tick(act): 확인마다 부른다 — 궁극기·팔라딘 변신 (Repeat.skills). 뼈대는 fight.Fight."""
-    return RaidPlay(bot, run_timeout, revive, on_revive, tick).run()
+    tick(act): 확인마다 부른다 — 궁극기·팔라딘 변신 (Repeat.skills). scenes: 연출 넘기기 ('연출은 항상 스킵').
+    뼈대는 fight.Fight."""
+    return RaidPlay(bot, run_timeout, revive, on_revive, tick, scenes).run()
 
 
 class RaidPlay(Fight):
