@@ -126,7 +126,7 @@ def _slot(bot: Bot):
 
 
 def _texts(frame, key: str) -> list[str]:
-    return [nospace(t) for t, _, _ in find_texts(frame, gd.region(key), strip=True)]  # 납작한 칸 — 빨리 (ocr.find_texts)
+    return [nospace(t) for t, _, _ in find_texts(frame, gd.region(key))]
 
 
 def shop_title(bot: Bot, frame=None) -> str | None:
@@ -148,7 +148,7 @@ def is_town_shop(bot: Bot, town: str, title: str) -> bool:
     frame = bot.frame()
     x, y, w, h = gd.region("board_shop_title")
     for nw in TITLE_NARROW:
-        again = "".join(nospace(t) for t, _, _ in find_texts(frame, (x, y, min(w, nw), h), strip=True))
+        again = "".join(nospace(t) for t, _, _ in find_texts(frame, (x, y, min(w, nw), h)))
         if worldmap.similar(again, town) >= 0.6:
             bot.log.debug(f"게시판 상점 제목 '{title}' → 좁혀 다시 읽음 '{again}'")
             return True

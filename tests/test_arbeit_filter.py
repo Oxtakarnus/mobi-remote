@@ -223,9 +223,12 @@ class AlterWindowTest(unittest.TestCase):
     def test_title_unread_but_facility_name(self):
         from mabi.monitor import handlers
         frame = _fixture("alter_window_metal.png")
-        titles = [t for t, _, _ in handlers.ocr.find_texts(frame, handlers.CRAFT_TITLE_AREA)]
-        self.assertFalse(any(t.endswith(handlers.ALTER_TITLE) for t in titles))  # 그날처럼 제목은 못 읽는다
-        self.assertTrue(handlers._alter_window(frame))
+        real = handlers.ocr.find_texts
+        titles = [t for t, _, _ in real(frame, handlers.CRAFT_TITLE_AREA)]
+        self.assertTrue(any(t.endswith(handlers.ALTER_TITLE) for t in titles))  # 납작한 칸을 채워 읽은 뒤로는 제목도 읽는다 (11-30)
+        unread = lambda f, r: [("?", 0, 0)] if r == handlers.CRAFT_TITLE_AREA else real(f, r)
+        with mock.patch.object(handlers.ocr, "find_texts", side_effect=unread):  # 그날처럼 제목을 '?' 로만 읽어도
+            self.assertTrue(handlers._alter_window(frame))
 
     def test_craft_window(self):
         from mabi.monitor import handlers

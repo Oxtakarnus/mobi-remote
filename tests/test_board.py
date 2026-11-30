@@ -165,7 +165,7 @@ class ShopTownTest(unittest.TestCase):
         from unittest import mock
         reads = {420: [("게시판", 141, 47)], 300: [("콜헨", 57, 46), ("게시판", 144, 47)]}
         bot = mock.MagicMock()
-        with mock.patch.object(board, "find_texts", lambda frame, r, strip=False: reads.get(r[2], [])):
+        with mock.patch.object(board, "find_texts", lambda frame, r: reads.get(r[2], [])):
             self.assertTrue(board.is_town_shop(bot, "콜헨", "게시판"))
             self.assertFalse(board.is_town_shop(bot, "던바튼", "게시판"))
             self.assertTrue(board.is_town_shop(bot, "던바튼", "던바튼게시판"))   # 처음에 맞으면 다시 읽지 않는다
@@ -239,7 +239,7 @@ class BuySpeedTest(unittest.TestCase):
 
 
 class StripOcrTest(unittest.TestCase):
-    """납작한 칸은 검게 채워 정사각형에 가깝게 읽는다 (ocr.find_texts strip) — 좌표는 그대로."""
+    """납작한 칸은 검게 채워 정사각형에 가깝게 읽는다 (ocr._det_input) — 좌표는 그대로."""
 
     def test_padded_and_same_coords(self):
         import numpy as np
@@ -251,9 +251,7 @@ class StripOcrTest(unittest.TestCase):
             return SimpleNamespace(boxes=[[(10, 5), (50, 5), (50, 25), (10, 25)]], txts=["반호르 게시판"])
         frame = np.zeros((1080, 1920, 3), np.uint8)
         with mock.patch.object(ocr, "_rapid_engine", return_value=engine):
-            self.assertEqual(ocr.find_texts(frame, (10, 20, 420, 55), strip=True), [("반호르 게시판", 40, 35)])
+            self.assertEqual(ocr.find_texts(frame, (10, 20, 420, 55)), [("반호르 게시판", 40, 35)])
             self.assertEqual(got["shape"][:2], (420, 420))
-            ocr.find_texts(frame, (10, 20, 420, 55))
-            self.assertEqual(got["shape"][:2], (55, 420))       # strip 없으면 예전 그대로
-            ocr.find_texts(frame, (0, 0, 680, 640), strip=True)
+            ocr.find_texts(frame, (0, 0, 680, 640))
             self.assertEqual(got["shape"][:2], (640, 680))      # 넓은 칸은 채우지 않는다
