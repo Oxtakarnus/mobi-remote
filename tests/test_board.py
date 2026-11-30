@@ -238,6 +238,37 @@ class BuySpeedTest(unittest.TestCase):
 
 
 
+class DialogSpeedTest(unittest.TestCase):
+    """상점 열기·닫기 대화의 헛기다림 (11-30 마을마다 9~11초 틈 세 번)."""
+    C = {"shop_timeout": 30}
+
+    def test_waits_for_shop_only_after_line(self):
+        """선택지를 기다리거나 고른 뒤엔 상점 제목을 거듭 읽지 않는다 — 상점은 대사를 넘겨야 뜬다."""
+        from mabi import monitor
+        bot = mock.MagicMock()
+        done = iter([monitor.Did.CHOICE_WAIT, "선택지 '임무 목록'", monitor.Did.LINE])
+        monitor_of = mock.MagicMock()
+        monitor_of.return_value.check.side_effect = lambda ctx, guard: SimpleNamespace(done=next(done))
+        titles = iter([None, None, None, "이멘마하게시판"])
+        with mock.patch.object(monitor, "of", monitor_of), mock.patch.object(board, "_wait") as wait,                 mock.patch.object(board, "shop_title", side_effect=lambda bot: next(titles)),                 mock.patch.object(board, "is_town_shop", return_value=True):
+            board.open_shop(bot, "이멘마하", self.C)
+        wait.assert_called_once()
+
+    def test_close_waits_for_farewell_packet(self):
+        bot = mock.MagicMock()
+        with mock.patch.object(board, "shop_title", return_value="이멘마하게시판"),                 mock.patch.object(board.dialogue, "now", return_value=SimpleNamespace(step=2)),                 mock.patch.object(board.dialogue, "wait_next", return_value=True) as wn:
+            self.assertTrue(board._close_shop(bot))
+        bot.key.assert_called_once_with("esc")
+        wn.assert_called_once_with(bot, 2, 2)
+        bot.sleep.assert_not_called()
+
+    def test_close_without_packet_sleeps(self):
+        bot = mock.MagicMock()
+        with mock.patch.object(board, "shop_title", return_value="이멘마하게시판"),                 mock.patch.object(board.dialogue, "now", return_value=SimpleNamespace(step=None)),                 mock.patch.object(board.dialogue, "wait_next", return_value=None):
+            board._close_shop(bot)
+        bot.sleep.assert_called_once()
+
+
 class StripOcrTest(unittest.TestCase):
     """납작한 칸은 검게 채워 정사각형에 가깝게 읽는다 (ocr._det_input) — 좌표는 그대로."""
 

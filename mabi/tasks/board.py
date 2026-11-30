@@ -212,10 +212,13 @@ def open_shop(bot: Bot, town: str, c: dict) -> None:
                 raise NotSeen(f"{town} 이 아닌 게시판 상점 ('{title}') → {bot.snapshot('board_town').name}")
             bot.log.info(f"{town} 게시판 상점 열림")
             return
-        if mon.check(ctx, guard=False).done:
+        done = mon.check(ctx, guard=False).done
+        if done in (monitor.Did.LINE, monitor.Did.TALK_SKIP):
             _wait(lambda: shop_title(bot) is not None, 3, bot)  # 대사를 넘긴 뒤 상점이 뜨기 전에 또 누르지 않게
-        else:
+        elif not done:
             bot.sleep(0.8, 1.2)
+        # 선택지를 기다리거나 고른 뒤엔 상점이 아직 안 뜬다 — '임무 목록' 대사를 넘겨야 뜬다. 예전엔 그때도 상점 제목을
+        # 3초 넘게 거듭 읽었다 (2026-11-30 마을마다 두 번, 글자 읽기가 느릴 땐 10초씩)
     raise NotSeen(f"{town} 게시판에서 상점 창이 열리지 않음 → {bot.snapshot('board_shop').name}")
 
 
@@ -353,11 +356,14 @@ def buy_all(bot: Bot, c: dict, expect=None, fresh: bool = False) -> list[str]:
 
 
 def _close_shop(bot: Bot) -> bool:
-    """대화 처리기: 상점(이나 구입 창)이 떠 있으면 ESC — 구입 창이 열려 있으면 그것만 닫혀 한 번 더 온다."""
+    """대화 처리기: 상점(이나 구입 창)이 떠 있으면 ESC — 구입 창이 열려 있으면 그것만 닫혀 한 번 더 온다.
+    상점이 닫히면 작별 인사 덩어리가 온다 (패킷) — 그때까지만 기다린다 (패킷을 모르면 예전처럼 1초 남짓)."""
     if shop_title(bot) is None:
         return False
+    before = dialogue.now(bot).step
     bot.key("esc")
-    bot.sleep(1.0, 1.4)
+    if dialogue.wait_next(bot, before, 2) is None:
+        bot.sleep(1.0, 1.4)
     return True
 
 

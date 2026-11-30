@@ -249,6 +249,16 @@ class NextLineTest(unittest.TestCase):
             self.assertTrue(dialogue.next_line(b))
         wn.assert_called_once_with(b, 4, 3)
 
+    def test_shop_node_does_not_wait_for_packet(self):
+        """상점을 여는 덩어리는 넘겨도 상점을 닫을 때까지 다음 덩어리가 안 온다 — 3초씩 헛기다리지 않는다 (11-30 게시판)."""
+        m = monitor()
+        talk(m, ("accept_node", "accept_prompt", 1), ("end_node", "report_prompt", 4))
+        b = bot_of(m, skip=("dialog", (1800, 45)))
+        with mock.patch.object(dialogue.View, "after", new_callable=mock.PropertyMock, return_value="OpenNPCShop"),                 mock.patch.object(dialogue, "wait_next") as wn:
+            self.assertTrue(dialogue.next_line(b))
+        wn.assert_not_called()
+        b.click.assert_called_once_with((1800, 45))
+
 
 if __name__ == "__main__":
     unittest.main()

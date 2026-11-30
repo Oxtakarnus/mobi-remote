@@ -30,6 +30,9 @@ from ..game_state import Activity
 
 # 덩어리가 온 뒤 이만큼(초) 지나야 출처끼리 견준다 — 창이 그려지고 메뉴 버튼이 1~2초 늦게 뜨는 동안은 어긋나는 게 보통이다
 SETTLE = 2.0
+# 마지막 쪽 뒤 창이 열리고 대화는 그 덩어리에 머무는 할 일 — 넘겨도 다음 덩어리 패킷이 창을 닫을 때까지 안 온다
+# (2026-11-30 게시판: '임무 목록' 대사를 넘기면 상점이 뜨고 step 2 그대로, 상점을 닫아야 step 3 작별 인사)
+STAYS = frozenset({"OpenNPCShop"})
 
 
 def now(bot, frame=None, act: dict | None = None) -> "View":
@@ -268,19 +271,20 @@ def wait_next(bot, since: int | None, timeout: float = 4) -> bool | None:
 def next_line(bot, wait: bool = True, ready_within: float = 5) -> bool:
     """대사 덩어리 하나 넘기기 — 대화 창이 뜨길 (ready_within 초까지) 기다렸다가 '대화 넘기기' 자리를 누른다.
     창이 안 뜨면 누르지 않고 False (부르는 쪽이 다음 차례에 다시 본다). 메뉴 덩어리는 눌러도 메뉴 쪽으로 건너뛸 뿐 패킷이
-    오지 않으니 다음 덩어리를 기다리지 않는다 (예전엔 3초씩 헛기다렸다 — 2026-11-05 16:18 두 쪽 메뉴)."""
+    오지 않으니 다음 덩어리를 기다리지 않는다 (예전엔 3초씩 헛기다렸다 — 2026-11-05 16:18 두 쪽 메뉴). 상점을 여는 덩어리
+    (STAYS)도 창을 닫기 전엔 다음 덩어리가 안 온다 — 게시판마다 3초씩 헛기다렸다 (2026-11-30)."""
     end = time.monotonic() + ready_within
     while not (v := now(bot)).ready:
         if time.monotonic() > end:
             bot.log.debug("대화 창이 아직 안 떠 대사를 넘기지 않음")
             return False
         bot.sleep(0.3, 0.4)
-    before, menu = v.step, v.menu
+    before, menu, stays = v.step, v.menu, v.after in STAYS
     tap(bot, tuple(bot.cfg["arbeit"]["dialog_next_xy"]), v)
     if not wait:
         return True
-    if menu:
-        bot.sleep(0.6, 0.8)  # 메뉴 쪽으로 건너뜀 — 버튼이 그려지는 동안만
+    if menu or stays:
+        bot.sleep(0.6, 0.8)  # 메뉴 쪽으로 건너뜀·창이 열림 — 그려지는 동안만
     elif wait_next(bot, before, 3) is None:
         bot.sleep(1.0, 1.4)
     return True
