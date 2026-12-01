@@ -40,6 +40,20 @@ class OthersStateTest(unittest.TestCase):
         self.assertGreaterEqual(self.m.state.other_out_at, t)
         self.assertEqual(set(self.m.state.others), {B})
 
+    def test_leave_log_names_who_and_when(self):
+        """사라진 사람·나타난 지 몇 초·입장 뒤 몇 초를 남긴다, 다시 나타나면 그것도 (12-01 입장 4~7초 사라짐 가리기)."""
+        m = PacketMonitor(None)
+        enter(m)
+        m.apply("char.appearing", {"actor": A, "mine": False, "name": "가나"})
+        with self.assertLogs("mabi", "INFO") as lg:
+            m.apply("spear.gone", {"actor": A})
+            m.apply("char.appearing", {"actor": A + 1, "mine": False, "name": "가나"})
+        self.assertIn("가나 · 나타난 지", lg.output[0])
+        self.assertIn("입장 뒤", lg.output[0])
+        self.assertIn("가나 가", lg.output[1])
+        self.assertIn("다시 나타남", lg.output[1])
+        self.assertEqual(set(m.state.others), {A + 1})
+
     def test_unknown_object_gone_ignored(self):
         self.m.apply("spear.gone", {"actor": MOB})
         self.assertEqual(self.m.state.other_out_at, 0.0)

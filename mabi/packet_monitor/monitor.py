@@ -314,8 +314,8 @@ class PacketMonitor(LinkWatch, CliSync, Events):
                 return  # 상태(Events)로는 같은 판 사람의 사라짐만 — 몬스터 사라짐은 수없이 온다
         if ev.key == "char.appearing":  # 내 고유 번호 + 자기 기록 표시가 있으면 내 캐릭터 (위치는 3094~3150 으로 들쭉날쭉)
             vals["mine"] = appearing_is_mine(body, self.state.char_id)
+            vals["name"] = appearing_name(body)  # 다른 캐릭터 이름은 같은 판 사람 기록용 (Events others)
             if vals["mine"]:
-                vals["name"] = appearing_name(body)
                 self.look.appearing(body)
         elif ev.key == "char.personal_data":
             self.look.personal(body)

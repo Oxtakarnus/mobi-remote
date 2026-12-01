@@ -118,6 +118,10 @@ class PacketState:
     # 사라지면 나간 것 — 11-03 흩어진 물길 26판: 판 도중 사라진 캐릭터가 다시 나타난 적 없고, 클리어 판의 사라짐은 모두 결과 뒤
     others: dict = field(default_factory=dict)
     other_out_at: float = 0.0        # 그중 하나가 결과 전에 사라진 때 (monotonic) — '파티원 퇴장 시 나감' (abyss.AbyssPlay)
+    # 기록용 (판단에는 안 쓴다): 같은 판 사람 {번호: 이름} · 결과 전에 사라진 사람 {이름: 사라진 때} — 다시 나타나면 나간 게
+    # 아니었다는 것 (12-01 친구 PC: 입장 4~7초 뒤 사라짐으로 나간 판이 많아 진짜 나감인지 가리려고). 맵마다 비운다
+    other_names: dict = field(default_factory=dict)
+    gone_names: dict = field(default_factory=dict)
     # 패킷이 마지막으로 바꾼 때 (monotonic) — CLI_FACTS 필드(막 바뀐 것은 CLI 로 맞추지 않는다), 매칭·컷신,
     # 'dialogue' 는 지금 대화 덩어리가 온 때 (덩어리를 가르는 표 — tasks.dialogue 가 누른 수를 덩어리마다 센다)
     changed_at: dict = field(default_factory=dict)

@@ -125,7 +125,7 @@ class Events:
             # 대화는 맵을 옮기면 끝난다 — 끝 패킷 없이 끊긴 대화가 '대화 중' 으로 남아 끼어들기·정리가 헛돌지 않게
             self._end_dialogue()
             s.party_marks = {}  # 입장 진행은 맵을 옮기면 끝났다 (끝 알림을 놓쳤어도)
-            s.others = {}  # 같은 판 사람은 맵마다 새로
+            s.others, s.other_names, s.gone_names = {}, {}, {}  # 같은 판 사람은 맵마다 새로
             self.spear.reset(s.channel_type == ABYSS and MAP_NAME in (s.channel_name or ""))
             log.info("패킷: 맵 진입 %s (%s)", s.channel_name or s.channel, s.channel_type or "?")
         elif key == "session.logout_ok":  # 캐릭터 선택 화면으로 (me1 03:29:30 — 맵 떠남·세션 정리와 같은 때)
@@ -301,12 +301,21 @@ class Events:
                 s.my_name = vals.get("name") or s.my_name
                 log.info("패킷: 내 캐릭터 %s (번호 %s)", s.my_name or "?", s.me)
             elif s.channel_type == ABYSS and not s.abyss_result and vals.get("actor") not in (None, s.me):
-                s.others[vals["actor"]] = time.monotonic()  # 같이 하는 사람 — 결과 전에 사라지면 나간 것
+                now, name = time.monotonic(), vals.get("name") or "?"
+                back = s.gone_names.pop(name, None) if name != "?" else None
+                if back is not None:
+                    log.info("패킷: 결과 전에 사라졌던 %s 가 %.1f초 만에 다시 나타남 — 나간 게 아니었을 수 있음", name, now - back)
+                s.others[vals["actor"]] = now  # 같이 하는 사람 — 결과 전에 사라지면 나간 것
+                s.other_names[vals["actor"]] = name
         elif key == OBJECT_GONE:
             # 감시(PacketMonitor._handle)는 같은 판 사람의 사라짐만 넘긴다 — 몬스터 사라짐은 투창 패턴만 쓴다
-            if s.others.pop(vals.get("actor"), None) is not None:
-                s.other_out_at = time.monotonic()
-                log.info("패킷: 같은 판의 다른 캐릭터가 결과 전에 사라짐 → 나감으로 봄 (남은 %d명)", len(s.others))
+            if (seen := s.others.pop(vals.get("actor"), None)) is not None:
+                now = s.other_out_at = time.monotonic()
+                name = s.other_names.pop(vals.get("actor"), "?")
+                s.gone_names[name] = now
+                since = f" · 입장 뒤 {now - s.entered_at:.1f}초" if s.entered_at else ""
+                log.info("패킷: 같은 판의 다른 캐릭터가 결과 전에 사라짐 → 나감으로 봄 (%s · 나타난 지 %.1f초%s · 남은 %d명)",
+                         name, now - seen, since, len(s.others))
         elif key == "actor.dead":
             if self.spear.active:
                 self._spear(key, vals)  # 흩어진 물길 주술사가 모두 쓰러지면 투창 패턴 끝
