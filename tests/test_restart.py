@@ -207,7 +207,7 @@ class RunTest(unittest.TestCase):
     def run_with(self, bot, character=None, pid=0, force=False):
         kept = []
 
-        def start(link):
+        def start(link, **kw):
             bot.launched, bot.calls = True, 0
         with mock.patch("mabi.tasks.login.current_character", return_value={"slot": 2, "name": "둘"}), \
                 mock.patch.object(restart, "_pid", return_value=pid), \
@@ -222,7 +222,7 @@ class RunTest(unittest.TestCase):
         out, kept, startfile, login = self.run_with(bot)
         self.assertEqual(bot.closes, [1])  # 게임 창(hwnd)에 닫기 신호
         self.assertEqual(bot.clicks, [])  # 제한 창의 '종료' 는 누르지 않는다
-        startfile.assert_called_once_with(CFG["restart"]["launch"])
+        startfile.assert_called_once_with(CFG["restart"]["launch"], cwd=restart.LAUNCH_CWD)
         login.assert_called_once_with(bot, CFG, {"slot": 2, "name": "둘"})
         self.assertEqual(kept, [{"slot": 2, "name": "둘"}])
         self.assertIn("다시 켜고", out)
@@ -295,7 +295,7 @@ class RunTest(unittest.TestCase):
 
     def test_game_does_not_start(self):
         bot = FakeBot(window=False, opens_after=10 ** 6)
-        with mock.patch.object(restart.os, "startfile", side_effect=lambda link: setattr(bot, "launched", True)), \
+        with mock.patch.object(restart.os, "startfile", side_effect=lambda link, **kw: setattr(bot, "launched", True)), \
                 mock.patch.object(restart.time, "monotonic", side_effect=[0, 0, 99]), \
                 self.assertRaisesRegex(CannotProceed, "켜지지 않음"):
             restart.run(bot, CFG)
@@ -395,7 +395,7 @@ class PlugAdminTest(unittest.TestCase):
         killed = []
         with mock.patch.object(restart.winproc, "is_admin", return_value=admin),                 mock.patch.object(restart.winproc, "pids", side_effect=lambda exe: list(game) if exe == restart.GAME_EXE else list(plugs)),                 mock.patch.object(restart.winproc, "elevated", side_effect=lambda p: plugs[p]),                 mock.patch.object(restart.winproc, "kill", side_effect=killed.append),                 mock.patch.object(restart.winproc, "alive", side_effect=lambda p: p not in killed),                 mock.patch("mabi.restart.os.startfile") as start:
             restart.start_game({"restart": {"launch": "ngm://x"}})
-        start.assert_called_once_with("ngm://x")
+        start.assert_called_once_with("ngm://x", cwd=restart.LAUNCH_CWD)
         return killed
 
     def test_plain_plug_is_restarted(self):
@@ -419,3 +419,13 @@ class PlugAdminTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LaunchCwdTest(unittest.TestCase):
+    """게임 링크는 리모콘 폴더 밖에서 연다 — 거기서 뜬 넥슨 플러그가 현재 폴더를 붙잡아 리모콘 폴더를 못 옮기게 한다."""
+
+    def test_launch_cwd_is_outside_remote(self):
+        import os
+        here = os.path.normcase(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+        cwd = os.path.normcase(os.path.abspath(restart.LAUNCH_CWD))
+        self.assertFalse(cwd == here or cwd.startswith(here + os.sep))

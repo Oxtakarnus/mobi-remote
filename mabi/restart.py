@@ -198,13 +198,16 @@ def server_down(bot: Bot, why: str | None = None) -> str:
 
 PLUG_EXE, GAME_EXE = "NexonPlug.exe", "MabinogiMobile.exe"
 PLUG_GONE = 10  # 끈 넥슨 플러그가 다 끝나길 기다리는 초
+LAUNCH_CWD = os.path.expanduser("~")  # 게임 링크를 열 때 줄 현재 폴더 (start_game)
 
 
 def start_game(cfg: dict) -> None:
     """넥슨 플러그 '바로실행' 링크를 연다 — 켜지길 기다리지 않는다. 다시 켜기(_launch)와 화면 알림의 '게임 켜기' 버튼
-    (gui_app/api.game_launch)이 같이 쓴다. 열기 전에 넥슨 플러그 권한을 맞춘다 (_plug_admin)."""
+    (gui_app/api.game_launch)이 같이 쓴다. 열기 전에 넥슨 플러그 권한을 맞춘다 (_plug_admin).
+    현재 폴더는 사용자 홈으로 준다 — 여기서 뜬 넥슨 플러그는 게임을 끈 뒤에도 남아 그 폴더를 붙잡는데, 리모콘 폴더를
+    물려주면 리모콘 폴더를 옮기거나 지울 수 없다 (2026-12-01 폴더 이사 때 플러그 6개가 붙잡음)."""
     _plug_admin()
-    os.startfile(cfg["restart"]["launch"])  # noqa: S606 — 사용자가 쓰는 바로가기와 같은 링크 (설정값)
+    os.startfile(cfg["restart"]["launch"], cwd=LAUNCH_CWD)  # noqa: S606 — 사용자가 쓰는 바로가기와 같은 링크 (설정값)
 
 
 def _plug_admin() -> None:

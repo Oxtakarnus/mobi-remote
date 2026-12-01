@@ -4,6 +4,7 @@ from unittest import mock
 
 from gui_app import control
 from gui_app.api import Api
+from mabi import restart
 
 CFG = {"restart": {"launch": "ngm://launch/ -mode:pluglaunch -game:106700"}}
 
@@ -23,7 +24,7 @@ class GameLaunchTest(unittest.TestCase):
         with mock.patch.object(Api, "game_window", return_value=False), \
                 mock.patch("mabi.restart.os.startfile") as start:
             self.assertEqual(self.api.game_launch(), {"ok": True})
-        start.assert_called_once_with(CFG["restart"]["launch"])
+        start.assert_called_once_with(CFG["restart"]["launch"], cwd=restart.LAUNCH_CWD)
 
     def test_does_not_open_twice(self):
         with mock.patch.object(Api, "game_window", return_value=True), \
