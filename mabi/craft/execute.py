@@ -23,6 +23,9 @@ STEP_RETRY_LATER = "later"      # 수령: 조회는 '완료' 인데 몇 초 동�
 STEP_AGAIN = "again"            # 제작 상한을 넘김 — 엔진이 maxCount 를 배웠으니 다음 걸음에서 맞춰 부른다 (날개 안 나감)
 STEP_STOP_SKILL = "skill"       # 생활 스킬 레벨 부족 — 기다려도 풀리지 않는다, 큐 전체를 세운다
 STEP_STOP_TRANSFER = "transfer"  # 보관함 반출 비용(분해된 장비 부품) 부족 — 다음 카드도 막힐 가능성이 크다, 큐를 세운다
+# 채집이 CLI 시간 상한(약 9분)에 걸렸지만 모은 게 있다 — 느릴 뿐이다, 날개는 나갔고 다음 걸음에서 남은 만큼 다시 캔다
+# (2026-12-01 친구 PC: 산뜻 버섯 포자 100개 목표로 540초 동안 34개 → timeout 을 실패로 보고 카드를 접었다)
+STEP_PARTIAL = "partial"
 
 
 @dataclass
@@ -58,6 +61,8 @@ def step_failure(kind: str, r: dict) -> str | None:
     err = r.get("error")
     if is_agent_limit(err, r.get("data")):
         return None  # 연속 사용 제한 — 기다려도 안 풀린다 (확인 창은 부르는 쪽이 눌러 보고 한 번 더 한다)
+    if kind == "gather" and err == "timeout" and gained(r) > 0:
+        return STEP_PARTIAL
     if kind == "collect":
         # 2026-10-30 20:56:54 — 수령이 '완료된 게 없다' 였다가 12초 뒤엔 받았다. 같은 거절이 지금은 not_completed_yet
         # 으로 온다 (2026-11-25 — 넘긴 이름의 가공이 아직 남았을 때. 이름은 lists.collect_name 이 고르지만 그 사이 바뀔 수 있다).
@@ -65,6 +70,15 @@ def step_failure(kind: str, r: dict) -> str | None:
         return STEP_RETRY_LATER if err in ("no_completed_work", "not_completed_yet", "blocked") else None
     return {"invalid_count": STEP_AGAIN, "insufficient_living_skill_level": STEP_STOP_SKILL,
             "insufficient_transfer_cost": STEP_STOP_TRANSFER}.get(err)
+
+
+def gained(r: dict) -> int:
+    """실패한 채집 답에서 그동안 모은 수 (CLI 가 timeout 답에도 gained 를 준다). 모르면 0."""
+    data = r.get("data") if isinstance(r.get("data"), dict) else {}
+    try:
+        return int(data.get("gained") or 0)
+    except (TypeError, ValueError):
+        return 0
 
 
 def step_key(st: dict, have) -> str:

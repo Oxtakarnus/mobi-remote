@@ -16,7 +16,8 @@ from .. import craft, situation
 from ..bot import Bot
 from ..cache import QueryCache
 from ..craft import goal, quick
-from ..craft.execute import STEP_AGAIN, STEP_RETRY_LATER, ExecResult, execute, step_command, step_failure, step_key
+from ..craft.execute import (STEP_AGAIN, STEP_PARTIAL, STEP_RETRY_LATER, ExecResult, execute, gained, step_command,
+                             step_failure, step_key)
 
 FAILED = "failed"   # 하다가 막힘 (Made.kind) — 시작 전에 가른 까닭은 quick.LONG·SHORT·CALLS·UNKNOWN
 STUCK_LIMIT = 4     # 같은 걸음이 이만큼 거푸 나오면 헛도는 것 (작업 큐 목표 카드와 같은 값)
@@ -175,6 +176,9 @@ class _Maker:
             what = step_failure(kind, {"error": r.error, "data": r.data})
             if what == STEP_RETRY_LATER:
                 bot.sleep(COLLECT_RETRY)
+                continue
+            if what == STEP_PARTIAL:  # 느린 채집 — 모은 만큼 남고 다음 걸음이 남은 수로 다시 캔다
+                bot.log.info(f"채집이 시간 상한에 걸림 — {gained({'data': r.data})}개 모음 → 이어서 캠")
                 continue
             if what != STEP_AGAIN:  # 제작 상한을 넘김(AGAIN)은 엔진이 배운 상한으로 다음 걸음에서 맞춘다
                 ko = r.ko or {}

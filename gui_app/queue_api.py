@@ -20,8 +20,8 @@ from mabi import cutpoint
 from mabi import gamedata as gd
 from mabi import queue_report
 from mabi import restart
-from mabi.craft.execute import (STEP_AGAIN, STEP_RETRY_LATER, STEP_STOP_SKILL, STEP_STOP_TRANSFER, step_command,
-                                step_failure, step_key)
+from mabi.craft.execute import (STEP_AGAIN, STEP_PARTIAL, STEP_RETRY_LATER, STEP_STOP_SKILL, STEP_STOP_TRANSFER, gained,
+                                step_command, step_failure, step_key)
 from mabi.profile import game_date
 from mabi.runner import RunOptions, load_config
 from mabi.workqueue import STOP_WHY, Kind, WorkQueue
@@ -533,6 +533,9 @@ class GoalKind(Kind):
             return 0 if self._wait(q, it, {"seconds": self.COLLECT_RETRY}) else None
         if what == STEP_AGAIN:
             return 0
+        if what == STEP_PARTIAL:  # 느린 채집 — 모은 만큼은 남고, 다음 걸음이 남은 수로 다시 캔다
+            log.info(f"작업 큐: {label} — 시간 상한까지 {gained(r)}개 모음 → 이어서 캠")
+            return int(r.get("wingsSpent") or 0)
         if what == STEP_STOP_SKILL:  # 카드를 접고 큐 전체를 세운다. 시작 전 거절이라 날개는 안 나간다
             data = r.get("data") if isinstance(r.get("data"), dict) else {}
             q.set_stop("skill", {"what": st.get("name"), "level": r.get("requiredLevel") or data.get("requiredLevel")})

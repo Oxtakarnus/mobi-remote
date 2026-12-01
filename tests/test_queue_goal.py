@@ -1,5 +1,6 @@
 """작업 큐의 제작 목표 카드 (gui_app.queue_api.GoalKind) — 가짜 판단 엔진·가짜 명령으로 돌린다."""
 import unittest
+from unittest import mock
 
 from gui_app.queue_api import GoalKind, QueueApi
 from mabi import cutpoint
@@ -354,12 +355,27 @@ class StepRulesTest(unittest.TestCase):
         self.assertEqual(ex.step_failure("gather", {"error": "insufficient_living_skill_level"}), ex.STEP_STOP_SKILL)
         self.assertEqual(ex.step_failure("alter", {"error": "insufficient_transfer_cost"}), ex.STEP_STOP_TRANSFER)
         self.assertIsNone(ex.step_failure("alter", {"error": "no_completed_work"}))
+        # 느린 채집이 CLI 시간 상한에 걸려도 모은 게 있으면 이어서 (12-01 산뜻 버섯 포자 540초 34개), 없으면 실패
+        slow = {"error": "timeout", "data": {"error": "timeout", "gained": 34, "target": 100}}
+        self.assertEqual(ex.step_failure("gather", slow), ex.STEP_PARTIAL)
+        self.assertIsNone(ex.step_failure("gather", {"error": "timeout", "data": {"gained": 0}}))
+        self.assertIsNone(ex.step_failure("craft", slow))
         # 연속 사용 제한은 기다려도 안 풀린다 — 수령도 '나중에 다시' 가 아니다 (2026-11-13 '5회 반복' 으로 섰다)
         limit = {"error": "blocked", "data": {"kind": "continuous_run_limit"}}
         self.assertIsNone(ex.step_failure("collect", limit))
         self.assertIsNone(ex.step_failure("alter", limit))
         self.assertEqual(ex.step_failure("collect", {"error": "blocked", "data": {"kind": "unknown_modal"}}),
                          ex.STEP_RETRY_LATER)
+
+    def test_partial_gather_goes_on(self):
+        """시간 상한에 걸린 채집은 카드를 접지 않고 쓴 날개를 센다 (다음 걸음이 남은 수로 다시 캔다)."""
+        api = mock.MagicMock()
+        api._q_exec.return_value = {"ok": False, "error": "timeout", "wingsSpent": 5,
+                                    "data": {"error": "timeout", "gained": 34, "target": 100}}
+        g = GoalKind(api)
+        q, it = mock.MagicMock(), {"id": 1}
+        self.assertEqual(g._execute(q, it, {"kind": "gather", "name": "산뜻 버섯 포자"}, 7), 5)
+        q.note.assert_not_called()
 
     def test_agent_limit_words(self):
         from mabi import errors
