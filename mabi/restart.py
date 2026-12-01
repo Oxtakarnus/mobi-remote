@@ -8,7 +8,8 @@
     밀어내고 이것부터 한 뒤 하던 카드를 이어 한다. 창 때문에 일이 실패했으면(outcome.escalate → now) 바로 밀어낸다.
   - 어떻게(run): 끄기 전 캐릭터를 기억 → 게임 창 닫기 신호(WM_CLOSE — 창의 X 와 같다) → 게임 프로세스가 끝날 때까지
     → 넥슨 플러그 '바로실행' 링크 ([restart] launch — 런처가 로그인 정보를 넣어 켠다. 넥슨 플러그·게임 실행 파일은
-    관리자 권한을 요구하지 않아(asInvoker) UAC 창도 안 뜬다) → 타이틀 → 그 캐릭터로 접속 (tasks.login).
+    관리자 권한을 요구하지 않아(asInvoker) 리모콘(관리자)이 띄우면 UAC 창도 안 뜬다 — 일반 권한 플러그가 떠 있으면 먼저 끈다,
+    _plug_admin) → 타이틀 → 그 캐릭터로 접속 (tasks.login).
     제한 창의 '종료' 는 누르지 않는다 — 창 닫기는 실기에서 확인됐고(2026-11-11) 그 창이 없어도 같은 길이라 명령으로
     시험할 수 있다 (force — gui.py --restart-game).
   - 못 하면(넥슨 로그인 풀림·업데이트·점검 등) CannotProceed — 큐는 그 카드에서 일시정지 (사람이 게임을 켜고 ▶).
@@ -24,6 +25,7 @@ import os
 import time
 from typing import TYPE_CHECKING
 
+from . import winproc
 from .exceptions import CannotProceed, StopRequested
 
 if TYPE_CHECKING:  # bot 이 cutpoint → restart 를 불러오므로 여기서 bot 을 바로 불러오면 돌고 돈다
@@ -34,7 +36,7 @@ log = logging.getLogger("mabi")
 _hook = None  # (까닭, now, force) -> bool: 작업 큐가 '게임 다시 켜기' 를 받았으면 True (gui_app/queue_api._q_restart)
 _pause = None  # (메모) -> None: 작업 큐를 이 메모로 일시정지 (gui_app/queue_api — 서버 연결이 끊겨 게임을 끔)
 
-SYNCHRONIZE, WAIT_TIMEOUT, ERROR_ACCESS_DENIED, WM_CLOSE = 0x00100000, 0x102, 5, 0x0010
+WM_CLOSE = 0x0010
 CONFIRM_TAKES = 3  # 첫 신호 뒤 '게임을 종료하시겠습니까?' 창이 뜨길 기다리는 초 — 그다음 신호가 '게임 종료'
 CLOSE_TAKES = 15  # 그 뒤로 신호마다 게임 창이 닫히길 기다리는 초 — 안 닫히면 다시 보낸다
 CLOSE_TRIES = 3
@@ -117,17 +119,7 @@ def _pid(hwnd: int) -> int:
     return pid.value
 
 
-def _alive(pid: int) -> bool:
-    """프로세스가 아직 있나 (창이 사라진 뒤에도 끝나는 데 시간이 걸린다 — 다 끝나기 전에 켜면 '이미 실행 중' 일 수 있다)."""
-    k32 = ctypes.windll.kernel32
-    k32.OpenProcess.restype = ctypes.c_void_p
-    h = k32.OpenProcess(SYNCHRONIZE, False, pid)
-    if not h:
-        return k32.GetLastError() == ERROR_ACCESS_DENIED  # 권한이 없어 못 연 것은 아직 있는 것, 그 밖은 없는 것
-    try:
-        return k32.WaitForSingleObject(ctypes.c_void_p(h), 0) == WAIT_TIMEOUT
-    finally:
-        k32.CloseHandle(ctypes.c_void_p(h))
+_alive = winproc.alive  # 다 끝나기 전에 켜면 '이미 실행 중' 일 수 있다
 
 
 def _until(bot: Bot, cond, timeout: float) -> bool:
@@ -204,10 +196,37 @@ def server_down(bot: Bot, why: str | None = None) -> str:
     return note
 
 
+PLUG_EXE, GAME_EXE = "NexonPlug.exe", "MabinogiMobile.exe"
+PLUG_GONE = 10  # 끈 넥슨 플러그가 다 끝나길 기다리는 초
+
+
 def start_game(cfg: dict) -> None:
     """넥슨 플러그 '바로실행' 링크를 연다 — 켜지길 기다리지 않는다. 다시 켜기(_launch)와 화면 알림의 '게임 켜기' 버튼
-    (gui_app/api.game_launch)이 같이 쓴다."""
+    (gui_app/api.game_launch)이 같이 쓴다. 열기 전에 넥슨 플러그 권한을 맞춘다 (_plug_admin)."""
+    _plug_admin()
     os.startfile(cfg["restart"]["launch"])  # noqa: S606 — 사용자가 쓰는 바로가기와 같은 링크 (설정값)
+
+
+def _plug_admin() -> None:
+    """넥슨 플러그가 일반 권한으로 떠 있으면 끈다 — 링크를 열면 리모콘(관리자)이 플러그를 새로 띄워 권한을 물려받는다.
+    일반 권한 플러그가 링크를 받으면 게임을 켤 때 '관리자 권한으로 실행할까요?'(UAC) 를 묻는데 (2026-12-01 친구 PC),
+    그 창은 보안 화면이라 리모콘이 누를 수 없어 다시 켜기가 거기서 멈춘다. 리모콘이 관리자로 띄운 플러그는 묻지 않는다
+    (우리 PC — 플러그·게임 실행 파일은 asInvoker 라 띄운 쪽 권한을 그대로 받는다).
+    리모콘이 관리자가 아니면 끄고 다시 띄워도 같아 두고, 게임이 떠 있으면(그 플러그가 붙어 있다) 건드리지 않는다."""
+    if not winproc.is_admin() or winproc.pids(GAME_EXE):
+        return
+    plugs = winproc.pids(PLUG_EXE)
+    if not any(winproc.elevated(p) is False for p in plugs):
+        return
+    log.info(f"넥슨 플러그가 일반 권한으로 떠 있음 → 끄고 리모콘이 다시 띄움 (게임 켤 때 관리자 권한을 묻지 않게, {len(plugs)}개)")
+    for p in plugs:
+        winproc.kill(p)
+    end = time.monotonic() + PLUG_GONE
+    while any(winproc.alive(p) for p in plugs):
+        if time.monotonic() > end:
+            log.warning("넥슨 플러그가 다 꺼지지 않음 → 그대로 링크를 엶")
+            return
+        time.sleep(0.3)
 
 
 def _launch(bot: Bot, cfg: dict) -> None:

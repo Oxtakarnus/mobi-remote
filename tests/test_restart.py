@@ -388,5 +388,34 @@ class CommandTest(unittest.TestCase):
         self.assertEqual((spec["kind"], spec["force"], where), ("restart", True, "now"))
 
 
+class PlugAdminTest(unittest.TestCase):
+    """일반 권한 넥슨 플러그는 끄고 링크를 연다 — 리모콘(관리자)이 새로 띄워 게임 켤 때 UAC 를 묻지 않게 (12-01 친구 PC)."""
+
+    def run_with(self, plugs, admin=True, game=()):
+        killed = []
+        with mock.patch.object(restart.winproc, "is_admin", return_value=admin),                 mock.patch.object(restart.winproc, "pids", side_effect=lambda exe: list(game) if exe == restart.GAME_EXE else list(plugs)),                 mock.patch.object(restart.winproc, "elevated", side_effect=lambda p: plugs[p]),                 mock.patch.object(restart.winproc, "kill", side_effect=killed.append),                 mock.patch.object(restart.winproc, "alive", side_effect=lambda p: p not in killed),                 mock.patch("mabi.restart.os.startfile") as start:
+            restart.start_game({"restart": {"launch": "ngm://x"}})
+        start.assert_called_once_with("ngm://x")
+        return killed
+
+    def test_plain_plug_is_restarted(self):
+        self.assertEqual(sorted(self.run_with({10: False, 11: True})), [10, 11])  # 하나라도 일반이면 다 끈다
+
+    def test_admin_plug_is_kept(self):
+        self.assertEqual(self.run_with({10: True, 11: True}), [])
+
+    def test_unknown_is_kept(self):
+        self.assertEqual(self.run_with({10: None}), [])
+
+    def test_not_admin_remote_keeps_plug(self):
+        self.assertEqual(self.run_with({10: False}, admin=False), [])  # 다시 띄워도 일반 권한
+
+    def test_game_running_keeps_plug(self):
+        self.assertEqual(self.run_with({10: False}, game=(99,)), [])
+
+    def test_no_plug(self):
+        self.assertEqual(self.run_with({}), [])
+
+
 if __name__ == "__main__":
     unittest.main()

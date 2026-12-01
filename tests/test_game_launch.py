@@ -15,6 +15,9 @@ class GameLaunchTest(unittest.TestCase):
         p = mock.patch("mabi.runner.load_config", return_value=CFG)
         p.start()
         self.addCleanup(p.stop)
+        q = mock.patch("mabi.restart._plug_admin")  # 진짜 넥슨 플러그를 건드리지 않게
+        q.start()
+        self.addCleanup(q.stop)
 
     def test_opens_launch_link_when_game_off(self):
         with mock.patch.object(Api, "game_window", return_value=False), \
