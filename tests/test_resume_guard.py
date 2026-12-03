@@ -99,13 +99,13 @@ class EatTest(unittest.TestCase):
 
     def test_cli_satiety_decides_without_screen(self):
         """포만감은 CLI 로 — 기준 아래면 그림 없이 먹고, 위면 화면을 보지도 않는다 (사용자 2026-11-22).
-        기본 기준은 바로 먹기 버튼이 뜨는 25% (사용자 2026-12-03)."""
-        self.assertEqual(self.EAT_AT, 25)
-        for ratio in (0.25, 0.06, 0.04, 0.0):
+        기본 기준은 바로 먹기 버튼이 뜨는 25% 바로 아래 24% (사용자 2026-12-03)."""
+        self.assertEqual(self.EAT_AT, 24)
+        for ratio in (0.24, 0.06, 0.04, 0.0):
             b, keys, eat = self._bot(came=True, ratio=ratio, shown=False)
             self.assertTrue(eat(b))
             self.assertEqual((keys, b.looked), (["b"], []))
-        for ratio in (0.26, 0.8):  # 버튼이 안 뜨는 곳
+        for ratio in (0.25, 0.8):  # 경계·버튼이 안 뜨는 곳
             b, keys, eat = self._bot(came=True, ratio=ratio)
             self.assertFalse(eat(b))
             self.assertEqual((keys, b.looked), ([], []))
