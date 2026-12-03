@@ -63,7 +63,7 @@ class BusyTest(unittest.TestCase):
 
 
 class EatTest(unittest.TestCase):
-    # 기준은 진짜 기본 설정에서 읽는다 — 기본을 바꾸면 게임에서 본 것(6% 안 먹힘·0% 먹힘)과 바로 대 본다
+    # 기준은 진짜 기본 설정에서 읽는다
     EAT_AT = tomllib.loads((Path(__file__).resolve().parent.parent / "config.default.toml")
                            .read_text(encoding="utf-8"))["game"]["eat_at"]
 
@@ -99,13 +99,13 @@ class EatTest(unittest.TestCase):
 
     def test_cli_satiety_decides_without_screen(self):
         """포만감은 CLI 로 — 기준 아래면 그림 없이 먹고, 위면 화면을 보지도 않는다 (사용자 2026-11-22).
-        기본 기준은 4% — 바로 먹기 버튼이 뜨는 25% 부터 누르면 6% 까지 안 먹혀 1분마다 B·경고만 남았고 4% 에서는 먹혔다
-        (실측 2026-11-22)."""
-        for ratio in (0.04, 0.0):
+        기본 기준은 바로 먹기 버튼이 뜨는 25% (사용자 2026-12-03)."""
+        self.assertEqual(self.EAT_AT, 25)
+        for ratio in (0.25, 0.06, 0.04, 0.0):
             b, keys, eat = self._bot(came=True, ratio=ratio, shown=False)
             self.assertTrue(eat(b))
             self.assertEqual((keys, b.looked), (["b"], []))
-        for ratio in (0.06, 0.25):  # 버튼은 떠 있지만 게임이 안 받는 곳
+        for ratio in (0.26, 0.8):  # 버튼이 안 뜨는 곳
             b, keys, eat = self._bot(came=True, ratio=ratio)
             self.assertFalse(eat(b))
             self.assertEqual((keys, b.looked), ([], []))
