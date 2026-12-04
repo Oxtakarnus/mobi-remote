@@ -1,6 +1,5 @@
 """리모콘을 콘텐츠 안에서 켜 패킷이 아직 맵을 모를 때·이어 하기 때 지금 상태를 잘못 보지 않는지."""
 import logging
-import tomllib
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -63,11 +62,7 @@ class BusyTest(unittest.TestCase):
 
 
 class EatTest(unittest.TestCase):
-    # 기준은 진짜 기본 설정에서 읽는다
-    EAT_AT = tomllib.loads((Path(__file__).resolve().parent.parent / "config.default.toml")
-                           .read_text(encoding="utf-8"))["game"]["eat_at"]
-
-    def _bot(self, came, ratio=None, shown=True, food=True, dead=False):
+    def _bot(self, came, shown=True, food=True, dead=False):
         from mabi.bot import Bot
         keys, looked = [], []
         waited = []
@@ -82,9 +77,12 @@ class EatTest(unittest.TestCase):
             looked.append(n)
             return shown
 
+        def satiety(**kw):
+            raise AssertionError("포만감은 보지 않는다")
+
         b = SimpleNamespace(ui={"food_b": "food_b"}, vision=SimpleNamespace(has=lambda n: True), character=None,
-                            daily=None, cfg={"run": {}, "game": {"eat_at": self.EAT_AT}}, no_food=lambda look=True: look and not food,
-                            exists=exists, satiety=lambda **kw: ratio, looked=looked,
+                            daily=None, cfg={"run": {}, "game": {}}, no_food=lambda look=True: look and not food,
+                            exists=exists, satiety=satiety, looked=looked,
                             packets=pk, key=keys.append, log=logging.getLogger("test"), sleep=lambda *a: None,
                             is_dead=lambda: dead)
         return b, keys, Bot.eat_if_hungry
@@ -92,50 +90,28 @@ class EatTest(unittest.TestCase):
     def test_dead_does_not_press(self):
         """쓰러져 있으면 B 를 누르지 않는다 — 레이드 전멸 뒤 나가지 못한 채 2분마다 B·'먹지 못함' 경고만 남았다
         (2026-11-23 13:00). 한동안 다시 보지 않는다."""
-        b, keys, eat = self._bot(came=False, ratio=0.0, dead=True)
+        b, keys, eat = self._bot(came=False, dead=True)
         self.assertFalse(eat(b))
         self.assertEqual(keys, [])
         self.assertGreater(b._eat_after, 0)
 
-    def test_cli_satiety_decides_without_screen(self):
-        """포만감은 CLI 로 — 기준 아래면 그림 없이 먹고, 위면 화면을 보지도 않는다 (사용자 2026-11-22).
-        기본 기준은 5% — 게임은 먹은 뒤 105 를 넘으면 막는다 (실측 11-22·12-03~04: 5% 먹힘, 6~25% 안 먹힘)."""
-        self.assertEqual(self.EAT_AT, 5)
-        for ratio in (0.05, 0.04, 0.0):
-            b, keys, eat = self._bot(came=True, ratio=ratio, shown=False)
-            self.assertTrue(eat(b))
-            self.assertEqual((keys, b.looked), (["b"], []))
-        for ratio in (0.06, 0.24, 0.8):  # 버튼은 떠도 게임이 안 받는 곳
-            b, keys, eat = self._bot(came=True, ratio=ratio)
-            self.assertFalse(eat(b))
-            self.assertEqual((keys, b.looked), ([], []))
-        b, keys, eat = self._bot(came=True, ratio=0.5)
-        b.cfg["game"]["eat_at"] = 50  # 설정에서 기준을 올렸으면
+    def test_icon_only(self):
+        """좌상단 음식 아이콘만 본다 — 떠 있으면 B, 없으면 누르지 않는다. 포만감은 보지 않는다 (사용자 2026-12-04)."""
+        b, keys, eat = self._bot(came=True, shown=True)
         self.assertTrue(eat(b))
-
-    def test_eats_at_exactly_the_setting(self):
-        """설정값과 같은 포만감이면 먹는다 — ratio * 100 으로 비기면 7/100 이 7.000000000000001 이 돼 안 먹었다."""
-        for at in (4, 7, 29, 57):
-            b, keys, eat = self._bot(came=True, ratio=at / 100)
-            b.cfg["game"]["eat_at"] = at
-            self.assertTrue(eat(b), at)
-            b, keys, eat = self._bot(came=True, ratio=(at + 1) / 100)
-            b.cfg["game"]["eat_at"] = at
-            self.assertFalse(eat(b), at)
-
-    def test_hungry_without_food_does_not_press(self):
-        b, keys, eat = self._bot(came=True, ratio=0.0, food=False)  # 음식 없음 표시 → B 는 제작 창을 연다
-        self.assertFalse(eat(b))
-        self.assertEqual(keys, [])
-
-    def test_screen_when_cli_silent(self):
-        b, keys, eat = self._bot(came=True, ratio=None, shown=False)
+        self.assertEqual((keys, b.looked), (["b"], ["food_b"]))
+        b, keys, eat = self._bot(came=True, shown=False)
         self.assertFalse(eat(b))
         self.assertEqual((keys, b.looked), ([], ["food_b"]))
 
+    def test_hungry_without_food_does_not_press(self):
+        b, keys, eat = self._bot(came=True, food=False)  # 음식 없음 표시 → B 는 제작 창을 연다
+        self.assertFalse(eat(b))
+        self.assertEqual(keys, [])
+
     def test_eat_confirmed_by_my_use_reply(self):
         """먹었나는 내 요청의 답(아이템 사용)으로 — 함께하기에선 남이 먹은 포만감 알림도 온다 (점검 2026-11-22)."""
-        b, keys, eat = self._bot(came=True, ratio=0.0)
+        b, keys, eat = self._bot(came=True)
         self.assertTrue(eat(b))
         self.assertEqual(b.packets.waited[0], "item.use_ok")
 

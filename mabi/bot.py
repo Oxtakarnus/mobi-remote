@@ -226,9 +226,6 @@ class Bot:
     def environment(self, max_age: float = 3.0) -> dict | None:
         return self.session.environment(max_age)
 
-    def satiety(self, **kw) -> float | None:
-        return self.session.satiety(**kw)
-
     def _act_state(self, act: dict | None) -> Activity:
         return self.session._act_state(act)
 
@@ -833,15 +830,10 @@ class Bot:
         return True
 
     def eat_if_hungry(self) -> bool:
-        """메인 화면으로 돌아올 때·싸우는 동안 본다: 포만감이 [game] eat_at % 이하이면 B 를 눌러 음식을 먹는다.
-        포만감은 CLI 로 (Bot.satiety — SATIETY_EVERY 초마다 묻는다). 예전엔 부를 때마다 좌상단 음식 아이콘의 'B' 표시 그림을
-        찾았다 — 그 표시는 게임 설정 '음식 바로 먹기 버튼 표시' 기준(기본 포만감 25%)에 뜬다 (사용자 2026-11-22). CLI 가 답하지
-        않을 때만 예전처럼 'B' 표시로 본다.
-        표시가 떠도 게임은 먹은 뒤 포만감이 105 를 넘으면 먹게 해 주지 않는다 — 음식 하나가 +100 이라 5% 이하에서만 먹힌다.
-        실측: 11-22 (25~6% 안 먹힘, 4·3·2·0% 먹힘), 12-03~04 기준 24% 로 이틀 돌림 → 먹힌 것 220번 남짓 중 가장 높은 값이
-        5% (→ 105), 6~25% 에서 B 는 40번 넘게 모두 아이템 사용 답 없음. 그래서 eat_at 기본은 5.
-        안 먹히면 아래 경고(포만감 값 포함)를 남기고 EAT_GAP 뒤 다시 누른다.
-        CLI 포만감은 지난 값이라 실제는 그보다 낮거나 같다.
+        """메인 화면으로 돌아올 때·싸우는 동안 본다: 좌상단 음식 아이콘('B' 표시)이 떠 있으면 B 를 눌러 음식을 먹는다.
+        그 아이콘이 게임이 '지금 먹으라' 고 띄우는 표시이고, 없을 때 B 는 아무 의미가 없다 (사용자 2026-12-04 — 아이콘만 본다).
+        CLI 포만감으로 누르던 때(11-22~12-04)는 포만감 25~6% 에서 누른 B 가 40번 넘게 모두 아이템 사용 답이 없었다.
+        안 먹히면 경고를 남기고 EAT_GAP 뒤 다시 본다.
         하루 횟수 제한은 없다 (예전 run.food_max=2 — 드릴에서 2번을 채운 뒤 배고파도 못 먹어 사용자가 없앰, 2026-11-08).
         음식이 없으면 (no_food) 누르지 않는다. 먹은 횟수는 기록만 한다. 일일 미션 쪽에서는 음식을 먹지 않는다."""
         slot = self.character["slot"] if self.character else None
@@ -850,12 +842,8 @@ class Bot:
             return False  # 방금 먹었거나 못 먹었다 — 한동안 다시 누르지 않는다
         if self.no_food(look=False):
             return False
-        ratio = self.satiety()
-        if ratio is None:  # CLI 가 답하지 않음 → 화면의 'B' 표시 (25% 부터 떠서 바닥 전엔 못 먹고 EAT_GAP 마다 다시 누른다)
-            name = self.ui.get("food_b")
-            if not name or not self.vision.has(name) or not self.exists(name):
-                return False
-        elif ratio > self.cfg["game"]["eat_at"] / 100:  # ratio * 100 으로 비기면 7% 가 7.000000000000001 이 돼 같은 값에서 안 먹는다
+        name = self.ui.get("food_b")
+        if not name or not self.vision.has(name) or not self.exists(name):
             return False
         # 배고픈데 음식이 없으면 B 가 제작 창을 연다 — 화면의 '음식 없음' 표시로 본다 (배고플 때만 보므로 드물다)
         if self.no_food():
@@ -866,12 +854,12 @@ class Bot:
             self.log.debug("배고프지만 쓰러져 있음 → 먹지 않음")
             self._eat_after = time.monotonic() + EAT_GAP
             return False
-        why = "배고픔 표시" if ratio is None else f"포만감 {ratio:.0%}"
+        why = "음식 표시"
         mark = self.packets.mark()
         self.key(keys.of(self, "food"))
         # 패킷: 먹으면 아이템 사용 답(내 요청에만 온다)이 온다. 안 오면 못 먹은 것 (어비스 판 안에서 6초마다 3분 넘게 B 만
         # 누른 일 — 2026-10-27). 예전엔 포만감 알림을 기다렸는데 함께하기에선 남이 먹은 것도 온다 (캡처 board1·arbeit1·party-1120).
-        # 먹었어도 'B' 표시가 바로 안 사라지고 CLI 포만감도 SATIETY_EVERY 동안 지난 값이라 먹은 뒤에도 EAT_GAP 동안은 다시 누르지 않는다
+        # 먹었어도 'B' 표시가 바로 안 사라지므로 먹은 뒤에도 EAT_GAP 동안은 다시 누르지 않는다
         got = self.packets.wait("item.use_ok", 4, after=mark) if self.packets.ok else None
         self._eat_after = time.monotonic() + EAT_GAP
         if self.packets.ok and got is None:
