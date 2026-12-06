@@ -554,7 +554,7 @@ class GoalKind(Kind):
 
 
 class ActionKind(Kind):
-    """한 번 하는 행동 (제작·채집·가공·수령·연주 버튼). 비용 확인은 화면이 카드를 넣기 전에 받았다."""
+    """한 번 하는 행동 (제작·채집·가공·수령·가공 칸 채우기 버튼). 비용 확인은 화면이 카드를 넣기 전에 받았다."""
 
     def __init__(self, api):
         self.api = api
@@ -568,7 +568,9 @@ class ActionKind(Kind):
             return False
         if it.get("act") == "collectAll":
             return self.api._q_collect_all(q, it)
-        r = self.api.exec(it.get("command"), it.get("body"), origin={"label": it.get("label"), "act": it.get("act")})
+        if it.get("act") == "fillAltering":
+            return self.api._q_fill_altering(q, it)
+        r =self.api.exec(it.get("command"), it.get("body"), origin={"label": it.get("label"), "act": it.get("act")})
         if not r.get("ok"):
             ko = r.get("ko") or {}
             q.note(it, "실패 — " + (ko.get("text") or r.get("message") or r.get("error") or "알 수 없음"))
@@ -1092,6 +1094,43 @@ class QueueApi:
         self._q_toast("전체 수령 종료", f"완료 {done}곳" + tail, "bad" if failed else "ok")
         self._emit("mm:exec-done", {"command": "complete_altering_work", "ok": True, "origin": {"act": "collectAll", "quiet": True}})
         return failed == 0 and not q.stop
+
+    @staticmethod
+    def _room(w: dict, fac: str) -> dict | None:
+        return next((r for r in (w.get("room") or []) if r.get("facility") == fac), None)
+
+    def _q_fill_altering(self, q: WorkQueue, it: dict) -> bool:
+        """가공 칸 채우기 — 같은 가공을 count 건 등록한다 (카드: body {displayName}, facility, count, filled).
+        칸이 꽉 찬 뒤에 등록하면 이동까지 하고 막혀 날개만 나간다(실측). 그래서 매번 등록 전에 빈 칸을 보고,
+        등록 뒤 칸이 실제로 늘었는지 확인해 안 늘었으면 바로 멈춘다. 일시정지했다 이어 하면 등록한 건(filled)부터."""
+        name, fac = (it.get("body") or {}).get("displayName"), it.get("facility") or ""
+        n, done = int(it.get("count") or 0), int(it.get("filled") or 0)
+        room = self._room(self.query("alteringWorks", {"refresh": True}), fac)
+        while done < n:
+            if q.stop:
+                break
+            if not room or int(room.get("free") or 0) <= 0:
+                q.note(it, f"{fac} 칸이 가득 차 멈춤 — 등록 {done}/{n}건")
+                break
+            label = f"({done + 1}/{n}) {it.get('label') or name}"
+            q.note(it, f"등록 중… {label}")
+            r = self._q_exec(q, "execute_altering", {"displayName": name}, {"label": label, "act": "alter"}, fac or name)
+            if not r.get("ok"):
+                ko = r.get("ko") or {}
+                q.note(it, f"실패 — {ko.get('text') or r.get('message') or r.get('error') or '알 수 없음'}")
+                break
+            used = int(room.get("used") or 0)
+            room = self._room(self.query("alteringWorks", {"refresh": True}), fac)
+            if not room or int(room.get("used") or 0) <= used:  # 성공 응답만 믿고 이어 가면 헛돌며 날개를 태운다
+                q.note(it, "칸이 늘지 않아 멈춤 — 게임 상태를 확인하세요")
+                break
+            done += 1
+            q.patch(it["id"], {"filled": done}, quiet=True)
+        if done >= n:
+            q.note(it, f"등록 {done}건")
+        if not q.stop:
+            self._q_toast("가공 칸 채우기 종료", f"등록 {done}/{n}건", "ok" if done >= n else "bad")
+        return done >= n
 
     def _q_drained(self, q: WorkQueue) -> None:
         """할 일이 다 끝났다 (일시정지 카드도 없음) → 이번 큐에서 맞춘 화면 설정을 되돌린다."""

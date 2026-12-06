@@ -12,6 +12,9 @@ class FakeQ:
     def note(self, it, text):
         self.notes.append(text)
 
+    def patch(self, item_id, ch, quiet=False):
+        self.patched = {**getattr(self, "patched", {}), **ch}
+
 
 class FakeApi(QueueApi):
     def __init__(self, results, facilities=(), dialogue_until=0):
@@ -50,9 +53,9 @@ class FakeApi(QueueApi):
 class ActionKindTest(unittest.TestCase):
     def test_single_action_ok(self):
         api, q = FakeApi([{"ok": True}]), FakeQ()
-        ok = ActionKind(api).run(q, {"id": 1, "act": "play", "command": "play_music_score", "body": {"title": "x"}, "label": "연주: x"})
+        ok = ActionKind(api).run(q, {"id": 1, "act": "alter", "command": "execute_altering", "body": {"displayName": "x"}, "label": "가공: x"})
         self.assertTrue(ok)
-        self.assertEqual(api.calls[0][2], {"label": "연주: x", "act": "play"})  # 화면이 결과를 알리게 표시
+        self.assertEqual(api.calls[0][2], {"label": "가공: x", "act": "alter"})  # 화면이 결과를 알리게 표시
 
     def test_single_action_fail_note(self):
         api, q = FakeApi([{"ok": False, "error": "x", "ko": {"text": "재료가 부족합니다"}}]), FakeQ()
@@ -143,6 +146,44 @@ class ActionKindTest(unittest.TestCase):
         ok = ActionKind(api).run(q, {"id": 1, "act": "collectAll"})
         self.assertFalse(ok)  # 다 못 했으니 일시정지로 남는다
         self.assertEqual(len(api.calls), 1)
+
+
+    @staticmethod
+    def _fill_api(used_seq, results=()):
+        """가공 칸 채우기용 — alteringWorks 를 물을 때마다 used_seq 를 차례로 준다 (가죽 시설 4칸)."""
+        api, seq = FakeApi(list(results)), iter(used_seq)
+
+        def query(name, opts=None):
+            u = next(seq)
+            return {"room": [{"facility": "가죽", "used": u, "slots": 4, "free": 4 - u}]}
+        api.query = query
+        api._q_toast = lambda *a, **k: None
+        return api
+
+    def test_fill_altering_ok(self):
+        api, q = self._fill_api([1, 2, 3]), FakeQ()
+        card = {"id": 1, "act": "fillAltering", "body": {"displayName": "가죽끈"}, "facility": "가죽", "count": 2, "label": "가죽끈"}
+        self.assertTrue(ActionKind(api).run(q, card))
+        self.assertEqual([(c[0], c[1]) for c in api.calls], [("execute_altering", "가죽끈")] * 2)
+        self.assertEqual(q.patched, {"filled": 2})
+
+    def test_fill_altering_stops_when_slot_not_taken(self):
+        # 성공 응답인데 칸이 안 늘었다 — 헛돌며 날개를 태우지 않게 바로 멈춘다
+        api, q = self._fill_api([1, 1]), FakeQ()
+        card = {"id": 1, "act": "fillAltering", "body": {"displayName": "가죽끈"}, "facility": "가죽", "count": 3}
+        self.assertFalse(ActionKind(api).run(q, card))
+        self.assertEqual(len(api.calls), 1)
+        self.assertIn("칸이 늘지 않아", q.notes[-1])
+
+    def test_fill_altering_full_and_resume(self):
+        # 이어 하기: 이미 1건 등록(filled) — 남은 1건만. 칸이 없으면 등록하지 않는다
+        api, q = self._fill_api([3, 4]), FakeQ()
+        card = {"id": 1, "act": "fillAltering", "body": {"displayName": "가죽끈"}, "facility": "가죽", "count": 2, "filled": 1}
+        self.assertTrue(ActionKind(api).run(q, card))
+        self.assertEqual(len(api.calls), 1)
+        api, q = self._fill_api([4]), FakeQ()
+        self.assertFalse(ActionKind(api).run(q, {**card, "filled": 0}))
+        self.assertEqual(api.calls, [])
 
 
 class StopKeyTest(unittest.TestCase):

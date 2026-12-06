@@ -747,19 +747,11 @@ function renderAlter() {
  * @returns true = 정리됨, false = 시간 초과 또는 사용자가 중단
  */
 /**
- * 가공 큐 자동 채우기.
- *
- * 칸이 꽉 찬 상태에서 등록하면 이동까지 진행된 뒤 막혀서 **날개 5가 그냥 나간다**(실측).
- * 그래서 "실패할 때까지 반복"은 쓸 수 없고, 남은 칸만큼만 정확히 돌린다.
- *
- * 매 등록 뒤 큐를 다시 읽어 실제로 늘었는지 확인하고, 안 늘었으면 즉시 멈춘다.
- * 헛돌면서 날개를 태우는 것이 가장 나쁜 실패다.
+ * 가공 칸 자동 채우기 — 건수·비용을 물은 뒤 작업 큐 카드로 넣는다 (지금 바로, actNow).
+ * 반복 등록·칸 확인은 파이썬 queue_api._q_fill_altering 이 한다. 숙제가 도는 중에도 게임 조작이 겹치지 않는다.
  */
-onCancel(() => { fillAltering.aborted = true; });  // 상태바 '취소' — 반복 등록을 멈춘다
 
 async function fillAltering(name, label) {
-  if (busy) { toast('실행 중', '이전 명령이 끝난 뒤 시도하세요.', 'bad'); return; }
-
   const fac = itemFacility[name];
   if (!fac) {
     toast('소속 시설을 모릅니다', '한 번 가공하면 배웁니다', 'bad');
@@ -796,42 +788,6 @@ async function fillAltering(name, label) {
     '<p class="hint">칸이 꽉 찬 뒤에 시도하면 이동만 하고 막혀서 날개가 그냥 나갑니다. ' +
     '그래서 매 등록 후 큐를 다시 확인하고, 늘지 않으면 즉시 멈춥니다.</p>');
   if (!okGo) return;
-
-  fillAltering.aborted = false;
-  let queued = 0, spent = 0;
-  let prevUsed = room.used;
-
-  for (let i = 0; i < n; i++) {
-    if (fillAltering.aborted) break;
-
-    const r = await runAction('execute_altering', { displayName: name },
-      { label: '(' + (i + 1) + '/' + n + ') ' + (label || name) + ' 등록', skipConfirm: true });
-
-    if (r && r.wingsSpent) spent += r.wingsSpent;
-
-    if (!r || !r.ok) {
-      // 막힘 처리(칸 수·레벨 확정)는 메인이 한곳에서 한다. 여기서는 멈추기만 한다.
-      if (r && r.error === 'blocked') {
-        toast(fac + ' 칸이 가득 찼습니다', '자동 채우기를 멈춥니다.', 'bad');
-      }
-      break;
-    }
-
-    // 정말 큐에 들어갔는지 확인한다. 성공 응답만 믿고 반복하면 헛돌 수 있다.
-    const w2 = await mm.query('alteringWorks', { refresh: true });
-    const r2 = (w2.room || []).find((x) => x.facility === fac);
-    const nowUsed = r2 ? r2.used : prevUsed;
-    if (nowUsed <= prevUsed) {
-      toast('큐가 늘지 않았습니다', '등록이 반영되지 않아 멈췄습니다. 게임 상태를 확인하세요.', 'bad');
-      break;
-    }
-    prevUsed = nowUsed;
-    queued++;
-    if (r2 && r2.free <= 0) break;
-  }
-
-  setBusy(false);
-  toast('자동 채우기 종료', '등록 ' + queued + '건 · ' + (cost.currency || '날개') + ' ' + spent + ' 소모',
-    queued === n ? 'ok' : 'bad');
-  loadAlter(true);
+  actNow({ act: 'fillAltering', body: { displayName: name }, facility: fac, count: n,
+    label: (label || name) + ' 칸 채우기', detail: fac + ' · ' + n + '건', skipConfirm: true });
 }
