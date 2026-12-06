@@ -288,7 +288,16 @@ function fdMinOptions(cur) {
 
 // 색 칠하기는 style 속성 대신 CSSOM 으로 (화면 CSP 가 인라인 style 속성을 막는다)
 function fdPaintColors(sel) {
-  [...sel.options].forEach((o) => { o.style.background = o.value; });
+  [...sel.options].forEach((o) => { o.style.background = o.value; o.style.color = fdInk(o.value); });
+}
+
+// 색 칸 위 글자색 — 밝은 색이면 검정, 어두우면 흰색 (흰색 계열 염색약 글자가 안 보였다)
+function fdInk(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return '';
+  const n = parseInt(m[1], 16);
+  const y = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+  return y > 150 ? '#111' : '#fff';
 }
 
 // 한 줄(첫 줄 또는 '+' 로 더한 줄)의 종류에 맞춰 칸을 숨기고 색 칸을 칠한다
@@ -296,7 +305,9 @@ function fdShowRow(type, costume, min, color) {
   costume.classList.toggle('hidden', type !== 'costume');
   min.classList.toggle('hidden', type !== 'costume');
   color.classList.toggle('hidden', type !== 'dye');
-  color.style.background = type === 'dye' && color.value ? color.value : '';
+  const on = type === 'dye' && color.value;
+  color.style.background = on ? color.value : '';
+  color.style.color = on ? fdInk(color.value) : '';
 }
 
 function freeDrawShow() {
