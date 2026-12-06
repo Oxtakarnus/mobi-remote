@@ -102,6 +102,27 @@ class SkippedClickTest(unittest.TestCase):
         for _ in range(8):
             self.assertFalse(Bot.click_xy(b, 10, 10))
 
+    def test_front_blocked_too_long_stops_run(self):
+        # 2026-12-07 윈도 알림이 맨 앞을 한 시간 잡음 — FRONT_LIMIT 초 넘게 못 가져오면 ForegroundBlocked (outcome 은 STOP)
+        from mabi import outcome
+        from mabi.exceptions import ForegroundBlocked
+        b, Bot = self.bot(background=False)
+        b._front_since, b.FRONT_LIMIT = None, 60
+        b._front_lost = lambda: Bot._front_lost(b)
+        with mock.patch("mabi.bot.time.monotonic", side_effect=[100.0, 130.0, 161.0]),                 mock.patch("mabi.window.foreground_name", return_value="'장치 설정' · x.exe"):
+            Bot._front_lost(b)
+            Bot._front_lost(b)
+            with self.assertRaises(ForegroundBlocked) as cm:
+                Bot._front_lost(b)
+        self.assertIn("장치 설정", str(cm.exception))
+        self.assertEqual(outcome.classify(b, "t", "라벨", cm.exception)[0], "STOP")
+        self.assertFalse(outcome.unexpected(cm.exception))
+
+    def test_front_lost_background_never_raises(self):
+        b, Bot = self.bot(background=True)
+        b._front_since, b.FRONT_LIMIT = 0.0, 0
+        Bot._front_lost(b)  # 뒤에서 도는 반복은 사람이 다른 창을 쓰는 게 정상
+
 
 class DeadlineTest(unittest.TestCase):
     """숙제 하나가 시간 상한을 넘기면 check_stop 이 StepTimeout 을 낸다. 정리할 시간(DEADLINE_GRACE)을 준 뒤 또 낸다 —

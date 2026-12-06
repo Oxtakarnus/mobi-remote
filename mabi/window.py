@@ -61,6 +61,27 @@ class GameWindow:
             bring_front(hwnd)
 
 
+def foreground_name() -> str:
+    """지금 맨 앞 창의 제목과 실행 파일 이름 — 게임 앞을 막은 창을 로그에 남길 때 쓴다."""
+    k32 = ctypes.windll.kernel32
+    fg = user32.GetForegroundWindow()
+    if not fg:
+        return "알 수 없는 창"
+    buf = ctypes.create_unicode_buffer(256)
+    user32.GetWindowTextW(fg, buf, 256)
+    pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(fg, ctypes.byref(pid))
+    exe = ""
+    h = k32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if h:
+        path, n = ctypes.create_unicode_buffer(520), wintypes.DWORD(520)
+        if k32.QueryFullProcessImageNameW(h, 0, path, ctypes.byref(n)):
+            exe = path.value.rsplit("\\", 1)[-1]
+        k32.CloseHandle(h)
+    title = buf.value.strip()
+    return " · ".join(x for x in (f"'{title}'" if title else "", exe) if x) or "알 수 없는 창"
+
+
 def bring_front(hwnd: int) -> None:
     """hwnd 를 맨 앞으로. 다른 프로세스가 맨 앞이면 Windows 가 SetForegroundWindow 를 막으므로 먼저 입력을 하나
     보내 '마지막 입력을 받은 프로세스'가 된다. 예전엔 Alt 를 눌렀다 뗐는데, 그 Alt 가 사람이 쓰는 창을 메뉴 모드로

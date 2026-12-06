@@ -24,7 +24,7 @@ from .inputs import StopWatcher, vk_of
 from . import cutpoint, judge, packet_monitor
 from .session import GameSession
 from .vision import Match
-from .exceptions import AuthBlocked, MissingTemplate, Overweight, StepTimeout, StopRequested
+from .exceptions import AuthBlocked, ForegroundBlocked, MissingTemplate, Overweight, StepTimeout, StopRequested
 
 
 DEADLINE_GRACE = 60.0   # 숙제 시간 상한을 넘긴 뒤 정리(나오기 등)에 주는 시간 (초) — 이것도 넘기면 또 StepTimeout
@@ -661,13 +661,32 @@ class Bot:
         self.session.click_at(x, y)
         self.pause()
         self._skipped_clicks = 0
+        self._front_since = None
         return True
 
     SKIP_LIMIT = 5
+    FRONT_LIMIT = 60  # 게임 창을 이만큼(초) 계속 앞으로 못 가져오면 다른 창이 막은 것으로 보고 전체를 멈춘다
+
+    def _front_lost(self) -> None:
+        """앞으로 가져오기 실패 — 앞에서 하는 일(사람이 안 쓰는 동안)인데 FRONT_LIMIT 초 넘게 이어지면 ForegroundBlocked.
+        2026-12-07 윈도 '장치 설정' 알림이 맨 앞을 잡아 캐릭터마다 접속 실패로 한 시간을 돌았다."""
+        if self.background:
+            return
+        now = time.monotonic()
+        since = getattr(self, "_front_since", None)
+        if since is None:
+            self._front_since = now
+            return
+        if now - since >= self.FRONT_LIMIT:
+            self._front_since = None
+            from .window import foreground_name
+            raise ForegroundBlocked(f"다른 창({foreground_name()})이 {int(now - since)}초 넘게 게임 앞을 막고 있어 멈춥니다."
+                                    f" 그 창을 닫고 이어 하세요 → {self.snapshot('front_blocked').name}")
 
     def _click_skipped(self, x: int, y: int) -> bool:
         n = self._skipped_clicks = getattr(self, "_skipped_clicks", 0) + 1
         self.log.warning(f"게임 창을 앞으로 가져오지 못해 ({x}, {y}) 클릭을 건너뜀 ({n}/{self.SKIP_LIMIT})")
+        self._front_lost()
         # 뒤에서 도는 반복(어비스·레이드)은 사람이 다른 창을 쓰는 게 정상이라 기다렸다 다시 누르게 둔다
         if n >= self.SKIP_LIMIT and not self.background:
             self._skipped_clicks = 0
@@ -735,9 +754,11 @@ class Bot:
         if not self.window.is_foreground() and not self.input.dry_run:
             # 앞으로 못 가져왔으면 SendInput 키는 맨 앞의 다른 창으로 간다 — 창에 직접 보낸다
             self.log.warning(f"게임 창을 앞으로 가져오지 못함 → 키 {key} 를 창에 직접 보냄")
+            self._front_lost()
             self.session.post_key(key)
             self.pause()
             return
+        self._front_since = None
         self.session.send_key(key)
         self.pause()
 

@@ -10,12 +10,12 @@ import logging
 
 from . import restart
 from .bot import Bot
-from .exceptions import AuthBlocked, CannotProceed, MissingTemplate, Overweight, SelectStuck, StepTimeout, StopRequested
+from .exceptions import AuthBlocked, CannotProceed, ForegroundBlocked, MissingTemplate, Overweight, SelectStuck, StepTimeout, StopRequested
 
 log = logging.getLogger("mabi")
 
 # 코드가 상황을 알고 낸 실패·멈춤 — 오류가 아니다 (unexpected). CannotProceed: 미해금·장소 없음·재료 없음 등
-EXPECTED = (StopRequested, AuthBlocked, Overweight, MissingTemplate, CannotProceed)
+EXPECTED = (StopRequested, AuthBlocked, ForegroundBlocked, Overweight, MissingTemplate, CannotProceed)
 SETTLE_WAIT = 60  # 오류 뒤 연출·맵 로딩이 끝나길 기다리는 초 (settle)
 
 
@@ -35,7 +35,7 @@ def classify(bot: Bot, tag: str, label: str, e: BaseException) -> tuple[str, str
     if isinstance(e, StopRequested):
         log.warning(bot.stopper.reason())
         return "STOP", "", False
-    if isinstance(e, AuthBlocked):  # 접속을 더 두드리면 꼬일 수 있다 → 전체를 멈추고 사람에게 넘긴다
+    if isinstance(e, (AuthBlocked, ForegroundBlocked)):  # 다시 해도 같다 (접속 꼬임·다른 창이 앞을 막음) → 전체를 멈추고 사람에게
         log.error(str(e))
         return "STOP", str(e), False
     if isinstance(e, Overweight):  # 가방 정리가 필요 → 그 캐릭터의 남은 일은 건너뛴다

@@ -35,6 +35,11 @@ class AuthBlocked(Exception):
 
 # ---- 숙제·콘텐츠 ----
 
+class ForegroundBlocked(Exception):
+    """다른 창이 맨 앞을 붙잡아 게임 창을 오래 앞으로 못 가져온다 (2026-12-07 윈도 '장치 설정' 알림이 한 시간 막음).
+    캐릭터마다 다시 해도 같으므로 실행기는 전체 실행을 멈춘다 (AuthBlocked 와 같은 길)."""
+
+
 class CannotProceed(RuntimeError):
     """던전 미해금, 장소를 못 찾음 등 진행할 수 없는 상황. 실행기는 실패로 기록하고 다음 숙제로 넘어간다."""
 
