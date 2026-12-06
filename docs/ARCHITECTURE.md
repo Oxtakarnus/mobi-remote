@@ -64,7 +64,7 @@ web/                          화면 (빌드 없이 <script> 여러 개가 같�
   tables.js                   표 공통 — 정렬·즐겨찾기·페이저
   options.js                  옵션 창 (버전·호환성·Npcap·설정·오버레이·콘솔)
   wire.js                     탭 전환 LOADERS (다른 파일이 자기 탭을 더한다) · 상태바 취소 onCancel · 이벤트 배선 wire()
-  craft · queue · music · dye-ui · daily · chars .js   탭별 화면,  main.js  시작 (맨 마지막)
+  craft · queue · social · dye-ui · daily · chars .js   탭별 화면,  main.js  시작 (맨 마지막)
   dressroom/                  드레스룸 창 (ES 모듈, three.js 0.160 을 vendor/ 에 둠) — 리모콘 화면과 따로
     viewer.js                 모델 읽기·셰이더(염색 식·눈동자/입 표·눈 스텐실)·공용 뼈대 Rig·Stage
     anim.js · life.js         대기 동작 재생 · 카메라 보기(허리~목~머리~눈 나눠 돌림)·깜빡임
@@ -168,15 +168,15 @@ web/                          화면 (빌드 없이 <script> 여러 개가 같�
 | 캐릭터 목록 · 캐릭터별 오늘 할 숙제 순서 | `profile.chars(paths)` · `runner.task_order` (`tasks_by_slot`) | 실행기, 일일·캐릭터 탭, 큐 카드, 접속·보스전 |
 | 설정 읽기 (두 파일이 그대로면 캐시, 늘 사본) · 배포 기본값 하나 · 작은 도우미 | `runner.load_config` · `userconfig.default` · `silver_defaults` · `places` · `is_fkey` | 곳곳 (기본값 글자를 코드에 다시 적지 않는다) |
 | 화면: 카드 종류의 표시 · 큐 그림이 바뀔 때 부를 것 | `qRegisterKind(name, def)` · `qOnPaint(fn)` (web/queue.js) | daily.js |
-| 화면: '시작'(지금 바로, 돌던 카드는 뒤로) · '목표'(큐 맨 아래에 담기) | `qStart(spec, opts)` · `qEnqueue(spec)` (web/queue.js) · 버튼 짝 `bindStartQueue` (daily.js) | 숙제·어비스·레이드 탭, 제작·가공·채집·연주 |
+| 화면: '시작'(지금 바로, 돌던 카드는 뒤로) · '목표'(큐 맨 아래에 담기) | `qStart(spec, opts)` · `qEnqueue(spec)` (web/queue.js) · 버튼 짝 `bindStartQueue` (daily.js) | 숙제·어비스·레이드 탭, 제작·가공·채집·가공 칸 채우기 |
 | 화면: 모달 창 (확인·숫자·목록·글자 입력 모두) | `openModal({title, body, ok, cancel, value, no})` (web/app.js) | `confirmModal` · `prompt*` · 큐 질문 창 |
 | 화면: `<option>` 줄 · 캐릭터 고르기 | `selectOptions(items, cur)` · `charOptions` · `charCheck` (web/app.js) | 곳곳의 select, 숙제·어비스·레이드 탭, 큐 카드 |
-| 화면: 검색 · 시간 글자 | `normSearch` · `hit` · `fmtDur` · `dur`(남은 시간) · `fmtClock` · `fmtHM` (web/app.js) | 목록 검색, 큐 결과·기록, 연주 |
+| 화면: 검색 · 시간 글자 | `normSearch` · `hit` · `fmtDur` · `dur`(남은 시간) · `fmtClock` · `fmtHM` (web/app.js) | 목록 검색, 큐 결과·기록 |
 | 화면: 다시 켜도 기억할 값 | `pref` · `setPref` (web/app.js → 파이썬 settings) — `mm.cfg.set` 을 직접 부르지 않는다 | 곳곳 |
-| 화면: 게임 명령 하나 실행 (비용 확인 → 실행 → 결과 알림·기록) | `runAction(command, body, opts)` · `confirmCost` (web/actions.js) | 옵션 콘솔, 채팅·행동 정지(wire.js), 연주·소셜, 제작 |
-| 화면: 표 정렬·즐겨찾기 구역·쪽 나누기 | `sortRows` · `favTableBody` · `favChips` · `paged`·`paintPager` · 다시 그릴 것 `PAGE_RENDER` (web/tables.js) | 제작·가공·채집·소지품·연주·소셜 |
+| 화면: 게임 명령 하나 실행 (비용 확인 → 실행 → 결과 알림·기록) | `runAction(command, body, opts)` · `confirmCost` (web/actions.js) | 옵션 콘솔, 채팅·행동 정지(wire.js), 소셜, 제작 |
+| 화면: 표 정렬·즐겨찾기 구역·쪽 나누기 | `sortRows` · `favTableBody` · `favChips` · `paged`·`paintPager` · 다시 그릴 것 `PAGE_RENDER` (web/tables.js) | 제작·가공·채집·소지품·소셜 |
 | 화면: 탭 하나 더하기 (탭을 열 때 refresh 없이, 새로 고침 버튼은 refresh = true) | `LOADERS[이름] = (refresh) => 불러오기` (web/wire.js — 그 뒤에 읽히는 파일에서) | daily.js · chars.js |
-| 화면: 상태바 '취소' 때 자기 반복을 멈추기 — 다른 파일 전역을 직접 만지지 않는다 | `onCancel(fn)` (web/wire.js) | craft.js(가공 채우기) · music.js(연주) · queue.js(큐 일시정지) |
+| 화면: 상태바 '취소' 때 자기 반복을 멈추기 — 다른 파일 전역을 직접 만지지 않는다 | `onCancel(fn)` (web/wire.js) | queue.js(큐 일시정지) |
 | 패킷 상태 고치기 (받는 스레드·작업 스레드 모두 잠금 `_cond` 안에서) | 이벤트 `packet_monitor/events.Events.apply` · CLI 로 맞추기 `cli_sync.CliSync.merge_cli`·`reconcile`·`forget` | `Bot` (CLI 물을 때·check_in), 시험 |
 
 ## 새 기능을 짤 때

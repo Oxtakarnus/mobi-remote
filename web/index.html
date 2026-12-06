@@ -45,7 +45,6 @@
   <button class="tab" data-tab="gather">채집</button>
   <button class="tab" data-tab="items">소지품</button>
   <button class="tab" data-tab="mission">미션</button>
-  <button class="tab" data-tab="music">연주</button>
   <button class="tab" data-tab="social">소셜</button>
   <button class="tab" data-tab="dye">염색</button>
 </nav>
@@ -244,49 +243,6 @@
       <div class="card"><h3>주간 미션 <small id="weekly-count"></small></h3><div id="weekly-list"></div></div>
     </div>
     <div class="card card-wide"><h3>퀘스트 트래커 <small id="quest-count"></small></h3><div id="quest-list"></div></div>
-  </section>
-
-  <!-- 연주 -->
-  <section class="panel" id="panel-music">
-    <div class="grid-music">
-      <div class="col">
-        <div class="card">
-          <h3 class="h3-tools">악기 <small>change_instrument</small>
-            <span class="count" id="instrument-count"></span>
-            <select id="instrument-sort" class="sort sort-inline" title="정렬 기준"></select></h3>
-          <div id="instrument-list" class="inst-grid"></div>
-        </div>
-        <div class="card">
-          <h3 class="h3-tools">악보 <small>play_music_score</small>
-            <span class="count" id="music-count"></span>
-            <input id="music-search" type="search" class="inline-search" placeholder="검색">
-            <select id="music-sort" class="sort sort-inline" title="정렬 기준"></select></h3>
-          <div id="music-list" class="scroll-list bordered"></div>
-        </div>
-      </div>
-      <div class="col">
-        <div class="card">
-          <h3>재생목록<span class="count" id="pl-count"></span></h3>
-          <div class="toolbar">
-            <select id="pl-select"></select>
-            <button class="btn btn-tiny" id="pl-new">새로 만들기</button>
-            <button class="btn btn-tiny" id="pl-rename">이름 변경</button>
-            <button class="btn btn-tiny" id="pl-delete">삭제</button>
-            <span class="spacer"></span>
-            <label class="chk"><input type="checkbox" id="pl-loop"> 반복 순회</label>
-            <label class="chk"><input type="checkbox" id="pl-shuffle"> 셔플</label>
-          </div>
-          <p class="hint">연주할 때 <b>현재 캐릭터가 가진 곡만</b> 자동으로 걸러 재생합니다.</p>
-          <div id="pl-now" class="now hidden"></div>
-          <div id="pl-tracks" class="scroll-list bordered"></div>
-          <div class="toolbar mt10">
-            <button class="btn btn-primary" id="pl-play">▶ 재생목록 연주</button>
-            <button class="btn btn-warn" id="pl-stop">■ 정지</button>
-            <span id="pl-status" class="muted"></span>
-          </div>
-        </div>
-      </div>
-    </div>
   </section>
 
   <!-- 소셜 -->
@@ -911,7 +867,7 @@
 <script src="wire.js"></script>
 <script src="craft.js"></script>
 <script src="queue.js"></script>
-<script src="music.js"></script>
+<script src="social.js"></script>
 <script src="dye-ui.js"></script>
 <script src="daily.js"></script>
 <script src="chars.js"></script>

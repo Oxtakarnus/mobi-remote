@@ -13,7 +13,6 @@ const LOADERS = {
   gather: (refresh) => (!refresh && gatherCache ? renderGather() : loadGather(refresh)),
   items: (refresh) => (!refresh && itemsCache ? renderItems() : loadItems(refresh)),
   mission: (refresh) => loadMission(refresh),
-  music: (refresh) => loadMusic(refresh),
   social: (refresh) => loadSocial(refresh),
   dye: () => loadDye(),
 };
@@ -22,9 +21,7 @@ let activeTab = 'chars';
 
 async function showTab(name) {
   activeTab = name;
-  // 연주 진행바는 그 탭을 보고 있을 때만 돈다
-  stopPerfWatch();
-  // 염색도 마찬가지다. 다만 표시가 켜져 있으면 그대로 둔다 —
+  // 염색 표시가 켜져 있으면 그대로 둔다 —
   // 게임을 보면서 쓰는 기능이라 탭을 옮겼다고 꺼지면 곤란하다.
   $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
   $$('.panel').forEach((p) => p.classList.toggle('active', p.id === 'panel-' + name));
@@ -38,7 +35,7 @@ function refreshActive() {
   return LOADERS[activeTab](true);
 }
 
-/* 상태바 '취소' 때 할 일 — 여러 단계짜리 작업(가공 채우기·연주·큐)이 자기 멈춤을 등록한다 (onCancel) */
+/* 상태바 '취소' 때 할 일 — 여러 단계짜리 작업(큐 등)이 자기 멈춤을 등록한다 (onCancel) */
 const CANCELERS = [];
 function onCancel(fn) { CANCELERS.push(fn); }
 
@@ -294,44 +291,6 @@ function wire() {
     say('취소 요청을 보냈습니다.');
   });
 
-  // 게임을 켠 뒤 기다리지 않고 바로 다시 붙을 수 있게 한다
-  $('#pl-select').addEventListener('change', (e) => selectPlaylist(e.target.value));
-  $('#pl-new').addEventListener('click', async () => {
-    const name = await promptText('새 재생목록', '이름을 정하세요', '내 재생목록',
-      '캐릭터별로 쓰려면 이름으로 구분 (예: 궁수용)');
-    if (!name) return;
-    const made = await mm.pl.create(name);
-    await refreshPlaylists(made.id);
-    setPref('playlist', made.id);
-  });
-  $('#pl-rename').addEventListener('click', async () => {
-    if (!plCurrent) return;
-    const name = await promptText('이름 변경', '새 이름', plCurrent.name);
-    if (!name) return;
-    await mm.pl.update(plCurrent.id, { name });
-    await refreshPlaylists(plCurrent.id);
-  });
-  $('#pl-delete').addEventListener('click', async () => {
-    if (!plCurrent) return;
-    if (!(await confirmModal('재생목록 삭제', '<p>"' + esc(plCurrent.name) + '" 을(를) 지울까요?</p>', '삭제'))) return;
-    await mm.pl.remove(plCurrent.id);
-    plCurrent = null;
-    await refreshPlaylists();
-  });
-  $('#pl-loop').addEventListener('change', async (e) => {
-    if (!plCurrent) return;
-    await mm.pl.update(plCurrent.id, { loop: e.target.checked });
-    await refreshPlaylists(plCurrent.id);
-  });
-  $('#pl-shuffle').addEventListener('change', async (e) => {
-    if (!plCurrent) return;
-    await mm.pl.update(plCurrent.id, { shuffle: e.target.checked });
-    await refreshPlaylists(plCurrent.id);
-  });
-  $('#pl-play').addEventListener('click', playPlaylist);
-  $('#pl-stop').addEventListener('click', stopPlaylist);
-
-
   wireUpdate();
   wireNpcap();
 
@@ -392,7 +351,6 @@ function wire() {
   wirePager((key) => { const fn = PAGE_RENDER[key]; if (fn) fn(); });
   wireSort();
   $('#mission-only-open').addEventListener('change', () => loadMission());
-  $('#music-search').addEventListener('input', debounce(renderMusic));
   $('#social-search').addEventListener('input', debounce(renderSocial));
 
   // hex 를 직접 쳐 넣는 경우. 여섯 자리가 다 찼을 때만 저장한다 —
@@ -517,35 +475,6 @@ function wire() {
           toast('지정한 위치에서 실행 파일을 찾을 수 없습니다', '', 'bad');
         }
       })();
-    }
-    if (t.dataset.instrument) {
-      return void runAction('change_instrument', { name: t.dataset.instrument },
-        { label: t.dataset.instrument + ' 장착', skipConfirm: true }).then(() => loadMusic(true));
-    }
-    if (t.dataset.plAdd) {
-      return void (async () => {
-        if (!plCurrent) { toast('재생목록이 없습니다', '먼저 새로 만들기를 누르세요.', 'bad'); return; }
-        await mm.pl.addTrack(plCurrent.id, t.dataset.plAdd);
-        await refreshPlaylists();
-        say('담았습니다: ' + t.dataset.plAdd);
-      })();
-    }
-    if (t.dataset.plDel !== undefined) {
-      return void (async () => {
-        await mm.pl.removeTrack(plCurrent.id, parseInt(t.dataset.plDel, 10));
-        await refreshPlaylists();
-      })();
-    }
-    if (t.dataset.plMove !== undefined) {
-      return void (async () => {
-        await mm.pl.moveTrack(plCurrent.id, parseInt(t.dataset.plMove, 10), parseInt(t.dataset.plDelta, 10));
-        await refreshPlaylists();
-      })();
-    }
-    if (t.dataset.play || t.dataset.playGoal) {
-      const title = t.dataset.play || t.dataset.playGoal;
-      return void (t.dataset.play ? actNow : actGoal)({ act: 'play', command: 'play_music_score', body: { title },
-        label: '연주: ' + scoreLabel(title), detail: '연주 1곡', skipConfirm: true });
     }
     // 일어서기처럼 전용 명령을 쓰는 항목. 목록에서는 다른 행동과 같은 자리에 있다.
     if (t.dataset.socialRun) {

@@ -34,7 +34,7 @@ from mabi.craft.needs import GATHER_PER_CALL
 from mabi.dye.gamut import GamutStore
 from mabi.dye.presets import PresetStore
 from mabi.nudge import CursorNudge
-from mabi.store import Favorites, Playlists
+from mabi.store import Favorites
 
 from .chars_api import CharsApi
 from .daily_api import DailyApi
@@ -73,7 +73,7 @@ EXEC_WAIT = 120  # 작업 큐 명령이 화면 명령을 기다리는 상한 (�
 # 화면 프로필이 기록을 남기지 않아(off-the-record) 켤 때마다 비므로 쓰지 않는다 (2026-11-12 사용자 — 앞으로도 같은 방식)
 CFG_KEYS = {"askFacilityLevelMismatch": bool, "alterWorksFolded": bool, "queueFolded": bool,
             "dyeNudge": bool, "closeToTray": bool, "npcapNoAsk": bool,
-            "hwPane": str, "optPane": str, "autoInterval": str, "playlist": str, "fieldBoss": dict,
+            "hwPane": str, "optPane": str, "autoInterval": str, "fieldBoss": dict,
             "weekend": dict, "dressroom": dict, "picks": dict, "freeDraw": dict}
 # 별표를 달 수 있는 목록 (레거시 favorites.js). 악보는 재생목록이 곧 즐겨찾기라 없다
 FAV_LISTS = ("craft", "alter", "gather", "items", "facial", "behaviour")
@@ -134,7 +134,6 @@ class Api(DailyApi, CharsApi, QueueApi):
         self._init_queue()  # 작업 큐 (queue_api) — 카드 목록을 읽어 둔다
         self.shapes = Shapes(self.qc, self.cd)
         self.compat = Compat(self.cli, paths.data / "compat.json", LEGACY_SEED if LEGACY_SEED.exists() else None)
-        self.playlists = Playlists(paths.data / "playlists.json")
         self.favorites = Favorites(paths.data / "favorites.json")
         self.dye = PresetStore(paths.data)
         self.gamut = GamutStore(paths.data / "dye_materials")  # 게임 폴더에서 꺼낸 재질 그림 복사본
@@ -418,83 +417,6 @@ class Api(DailyApi, CharsApi, QueueApi):
         except Exception as e:
             log.exception("가공 계획 실패")
             return {"ok": False, "error": "plan_failed", "message": str(e)}
-
-    # ---------------------------------------------------------------- 재생목록 (레거시 playlist.js 모양)
-    # 커넥터는 캐릭터 식별자를 안 주므로 목록은 캐릭터와 무관하게 두고, 재생할 때 가진 곡만 추린다
-    def _pl_state(self) -> dict:
-        d = self.playlists.load()
-        return d if isinstance(d.get("lists"), list) else {"lists": []}
-
-    def _pl_find(self, d, pid):
-        return next((x for x in d["lists"] if x.get("id") == pid), None)
-
-    def pl_list(self):
-        return self._pl_state()["lists"]
-
-    def pl_create(self, name=None):
-        with self._lock:
-            d = self._pl_state()
-            item = {"id": "pl" + _base36(int(time.time() * 1000)), "name": str(name or "새 재생목록")[:40],
-                    "tracks": [], "loop": False, "shuffle": False,
-                    "createdAt": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()) + "Z"}
-            d["lists"].append(item)
-            self.playlists.save(d)
-            return item
-
-    def pl_update(self, pid, patch):
-        with self._lock:
-            d = self._pl_state()
-            item = self._pl_find(d, pid)
-            if item is None:
-                return None
-            p = patch if isinstance(patch, dict) else {}
-            if "name" in p:
-                item["name"] = str(p["name"])[:40]
-            if "tracks" in p and isinstance(p["tracks"], list):
-                item["tracks"] = p["tracks"][:300]
-            if "loop" in p:
-                item["loop"] = bool(p["loop"])
-            if "shuffle" in p:
-                item["shuffle"] = bool(p["shuffle"])
-            self.playlists.save(d)
-            return item
-
-    def pl_remove(self, pid):
-        with self._lock:
-            d = self._pl_state()
-            before = len(d["lists"])
-            d["lists"] = [x for x in d["lists"] if x.get("id") != pid]
-            self.playlists.save(d)
-            return len(d["lists"]) < before
-
-    def pl_addTrack(self, pid, title):  # noqa: N802
-        item = self._pl_find(self._pl_state(), pid)
-        if item is None:
-            return None
-        tracks = list(item.get("tracks") or [])
-        if title not in tracks:
-            tracks.append(title)
-        return self.pl_update(pid, {"tracks": tracks})
-
-    def pl_removeTrack(self, pid, i):  # noqa: N802
-        item = self._pl_find(self._pl_state(), pid)
-        tracks = list((item or {}).get("tracks") or [])
-        if item is None or not isinstance(i, int) or not 0 <= i < len(tracks):
-            return item
-        tracks.pop(i)
-        return self.pl_update(pid, {"tracks": tracks})
-
-    def pl_moveTrack(self, pid, i, delta):  # noqa: N802
-        item = self._pl_find(self._pl_state(), pid)
-        if item is None:
-            return None
-        tracks = list(item.get("tracks") or [])
-        to = (i or 0) + (delta or 0)
-        if not isinstance(i, int) or not 0 <= i < len(tracks) or not 0 <= to < len(tracks):
-            return item
-        t = tracks.pop(i)
-        tracks.insert(to, t)
-        return self.pl_update(pid, {"tracks": tracks})
 
     # ---------------------------------------------------------------- 커넥터 경로
     def _loc(self, force=False) -> dict:

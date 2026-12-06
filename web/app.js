@@ -1,7 +1,7 @@
 'use strict';
 /* 모비 커넥터 리모콘 렌더러. window.mm(preload)을 통해서만 메인과 통신한다.
  * 여기는 화면 어디서나 쓰는 공통 부품 — $·esc·검색·<option>·시간 글자·토스트·모달·화면 기억값(pref)·버튼 돌림.
- * 기능별 화면은 actions·topbar·dash·tables·lists·options·wire 와 craft·queue·music·dye-ui·daily·chars 로 나뉘어 있다. 같은 전역을 쓴다 (index.html 의 script 순서 참고). */
+ * 기능별 화면은 actions·topbar·dash·tables·lists·options·wire 와 craft·queue·social·dye-ui·daily·chars 로 나뉘어 있다. 같은 전역을 쓴다 (index.html 의 script 순서 참고). */
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));

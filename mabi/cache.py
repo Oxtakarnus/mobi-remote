@@ -15,7 +15,7 @@ from .connector import Connector
 # 명령별 기본 TTL(초). 자주 안 변하는 목록일수록 길게. 0 = 캐시 안 함
 TTL = {
     "get_craftable_items": 600, "get_alterable_items": 600, "get_gatherable_items": 600,
-    "get_items": 120, "get_music_scores": 3600, "get_instruments": 3600, "get_social_actions": 3600,
+    "get_items": 120, "get_social_actions": 3600,
     "get_currencies": 60, "get_my_info": 30, "get_daily_missions": 60, "get_weekly_missions": 300,
     "get_quests": 60, "get_inventory": 30, "get_current_environment": 15, "get_activity": 5,
     "get_altering_works": 30,

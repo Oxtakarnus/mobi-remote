@@ -76,10 +76,6 @@
     },
     cfg: { get: c('cfg.get'), sort: c('cfg.sort'), theme: c('cfg.theme'), set: c('cfg.set'), overlay: c('cfg.overlay') },
     goal: { next: c('goal.next') },
-    pl: {
-      list: c('pl.list'), create: c('pl.create'), update: c('pl.update'), remove: c('pl.remove'),
-      addTrack: c('pl.addTrack'), removeTrack: c('pl.removeTrack'), moveTrack: c('pl.moveTrack'),
-    },
     planCraft: c('plan.craft'),
     planNeeds: c('plan.needs'),
     cli: { locate: c('cli.locate'), choose: c('cli.choose') },

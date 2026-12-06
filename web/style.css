@@ -366,7 +366,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .w-full { width: 100%; }
 
 /* ── 카드 안에서 스크롤되는 목록 ────────────────── */
-/* 악보 164개처럼 긴 목록이 카드를 끝없이 늘리지 않도록 높이를 묶는다 */
+/* 긴 목록이 카드를 끝없이 늘리지 않도록 높이를 묶는다 */
 .scroll-list {
   overflow-y: auto;
   overscroll-behavior: contain;   /* 끝까지 내려도 페이지가 따라 움직이지 않게 */
@@ -603,36 +603,6 @@ select.sort { min-width: 0; max-width: 170px; padding: 5px 8px; font-size: 12px;
 .cli-line .muted { margin-right: 6px; }
 .row-tight { display: flex; gap: 6px; flex-wrap: wrap; }
 #ver-card .grid2 { gap: 24px; }
-
-/* ── 연주 ───────────────────────────────────────── */
-/* 화면을 반으로 갈라 왼쪽에 고르는 것(악기·악보), 오른쪽에 담은 것(재생목록)을 둔다.
-   담으면서 바로 확인할 수 있어야 하므로 위아래가 아니라 좌우로 놓는다. */
-
-.grid-music { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
-.grid-music > .col { display: flex; flex-direction: column; min-width: 0; }
-.grid-music .card:last-child { margin-bottom: 0; }
-
-/* 악기는 버튼 격자. 장착 중인 것은 꺼 두되 색은 살려 둔다 — 흐려지면 오히려 안 보인다. */
-.inst-grid { display: flex; flex-wrap: wrap; gap: 6px; }
-.btn.inst { font-weight: 400; }
-.btn.inst small { color: var(--fg-mute); margin-left: 4px; pointer-events: none; }
-.btn.inst-on, .btn.inst-on:disabled, .btn.inst-on:hover {
-  opacity: 1; cursor: default;
-  background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok);
-}
-.btn.inst-on small { color: var(--ok); }
-
-/* 지금 연주 중인 곡 — 시간은 게임이 재서 준다 */
-.now {
-  border: 1px solid var(--ok-line); background: var(--ok-bg);
-  border-radius: 6px; padding: 8px 10px; margin-bottom: 10px;
-}
-.now-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
-.now-time { font-variant-numeric: tabular-nums; color: var(--ok); }
-.now-foot { font-size: 12px; margin-top: 5px; }
-.bar.bar-wide { width: 100%; height: 6px; }
-.now .bar { background: var(--bg-3); }
-.now .bar i { background: var(--ok); }
 
 /* 목록마다 제 필터를 갖되, 머리말 줄 오른쪽에 얹어 세로를 먹지 않게 한다.
    h3 는 대문자·자간이 걸려 있으므로 안에 들어가는 입력 요소에는 전부 되돌려 준다. */

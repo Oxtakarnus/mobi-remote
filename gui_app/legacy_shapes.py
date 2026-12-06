@@ -164,7 +164,7 @@ class Shapes:
 
     NAMES = ("me", "activity", "environment", "inventory", "currencies", "wings", "items", "itemCount",
              "craft", "craftFind", "alter", "alteringWorks", "gather", "daily", "weekly", "quests",
-             "nearNpcs", "nearPcs", "instruments", "musicScores", "socialActions")
+             "nearNpcs", "nearPcs", "socialActions")
 
     def __init__(self, qc, cd):
         self.qc, self.cd = qc, cd
@@ -562,31 +562,6 @@ class Shapes:
                   "playing": _truthy(g(g(p, "Performance"), "IsPlaying")),
                   "musicTitle": _or(g(g(p, "Performance"), "MusicTitle"), "")} for p in rows]
         return {"total": len(rows), "items": sorted(items, key=lambda x: x["distance"])}
-
-    def q_instruments(self, o):
-        res = self._get("get_instruments", o)
-        if not _truthy(res.get("data")):
-            return _fail(res)
-        rows = _arr(res["data"])
-        # 내구도 int 최대값은 사실상 무한(소모 없음)
-        return {"total": len(rows), **_meta(res),
-                "items": [{"name": g(i, "Name"),
-                           "durability": None if _num(g(i, "Durability")) >= 2147483647 else g(i, "Durability"),
-                           "equipped": _truthy(g(i, "IsEquipped"))} for i in rows]}
-
-    def q_musicScores(self, o):  # noqa: N802
-        """2026-10-15 판부터 게임이 준 악보만 온다 (직접 만들거나 복사한 악보는 빠짐)."""
-        res = self._get("get_music_scores", o)
-        if not _truthy(res.get("data")):
-            return _fail(res)
-        rows = _arr(res["data"])
-        allrows = rows
-        if _truthy(g(o, "search")):
-            rows = [r for r in rows if matches(g(r, "DisplayTitle"), o["search"])]
-        return {"total": len(allrows) if isinstance(res["data"], list) else U, "matched": len(rows), **_meta(res),
-                "items": [{"title": g(s, "DisplayTitle"), "location": g(s, "Location"),
-                           "copyable": _truthy(g(s, "IsCopyingAllowed")), "locked": _truthy(g(s, "IsLocked"))}
-                          for s in rows]}
 
     # 목록에는 없지만 하는 일은 다른 행동과 같다. 앉기는 목록에 있는데 짝인 일어서기만 빠져 있어 같은 자리에 얹는다.
     # 다른 점은 보내는 방식뿐 — 채팅 명령이 아니라 전용 명령(stand_up)

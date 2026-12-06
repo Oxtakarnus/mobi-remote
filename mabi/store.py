@@ -32,45 +32,6 @@ class JsonStore:
             pass  # 저장 실패해도 화면은 계속 동작해야 한다
 
 
-class Playlists(JsonStore):
-    """연주 재생목록. 커넥터는 캐릭터 식별자를 안 주므로 목록은 캐릭터와 무관하게 두고,
-    재생할 때 지금 캐릭터가 가진 악보만 추린다 (캐릭터를 바꿔도 목록이 깨지지 않는다)."""
-
-    def __init__(self, path: Path):
-        super().__init__(path, {"lists": []}, "playlists.json")
-
-    def lists(self) -> list[dict]:
-        return self.load().get("lists", [])
-
-    def _edit(self, pid: str, fn) -> dict | None:
-        d = self.load()
-        item = next((x for x in d.get("lists", []) if x["id"] == pid), None)
-        if item is None:
-            return None
-        fn(item)
-        item["tracks"] = item.get("tracks", [])[:300]
-        self.save(d)
-        return item
-
-    def remove(self, pid: str) -> None:
-        d = self.load()
-        d["lists"] = [x for x in d.get("lists", []) if x["id"] != pid]
-        self.save(d)
-
-    def rename(self, pid, name):
-        return self._edit(pid, lambda x: x.update(name=name[:40]))
-
-    def add(self, pid, title):
-        return self._edit(pid, lambda x: title in x["tracks"] or x["tracks"].append(title))
-
-    def move(self, pid, i, delta):
-        def mv(x):
-            t = x["tracks"]
-            j = i + delta
-            if 0 <= i < len(t) and 0 <= j < len(t):
-                t[i], t[j] = t[j], t[i]
-        return self._edit(pid, mv)
-
 
 class Favorites(JsonStore):
     """{목록 종류: [name_raw, ...]} — 키는 게임 원문 이름."""

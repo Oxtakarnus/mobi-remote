@@ -84,15 +84,6 @@ BY_COMMAND = {
     "complete_altering_work": {
         "not_found": ("그런 가공 대상이 없습니다", "수령은 시설 단위입니다. 그 시설에서 만드는 아이템 이름을 지정하세요."),
     },
-    "change_instrument": {"not_found": ("보유하지 않은 악기입니다", "악기 목록에서 고르세요.")},
-    "play_music_score": {
-        "not_found": ("보유하지 않은 악보입니다", "악보 목록에서 고르세요."),
-        "user_composed_not_allowed": ("직접 만들거나 복사한 악보는 연주할 수 없습니다", "커넥터로는 게임이 준 악보(상점·보상)만 연주됩니다."),
-        "no_instrument": ("악기를 들고 있지 않습니다", "악기를 먼저 장착하세요."),
-        "not_available_on_combat": ("전투 중에는 연주할 수 없습니다", ""),
-        "not_available_on_riding": ("탑승 중에는 연주할 수 없습니다", ""),
-        "not_available_on_dead": ("쓰러진 상태에서는 연주할 수 없습니다", ""),
-    },
 }
 
 # blocked 는 본문의 kind 가 무엇이 막았는지 알려 준다 (할 일이 kind 마다 다르다)

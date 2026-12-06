@@ -40,8 +40,6 @@ const SORT_MENU = {
   craft: ['none', 'name', 'nameDesc', 'okFirst', 'perDesc'],
   alter: ['none', 'name', 'nameDesc', 'okFirst', 'perDesc'],
   gather: ['none', 'name', 'nameDesc', 'toolFirst'],
-  instrument: ['none', 'name', 'nameDesc', 'equippedFirst'],
-  music: ['none', 'name', 'nameDesc'],
   // 표정과 행동은 카드가 따로라 정렬도 따로 고른다
   facial: ['none', 'name', 'nameDesc'],
   behaviour: ['none', 'name', 'nameDesc'],
@@ -145,8 +143,7 @@ function favChips(list, rows, chip) {
 }
 
 function nameCmp(a, b) {
-  // 악보만 name 이 아니라 title 이다. 접두("악보: ")가 전부 같아 떼고 비교하지 않아도 결과는 같다.
-  return String(a.name || a.title || '').localeCompare(String(b.name || b.title || ''), 'ko');
+  return String(a.name || '').localeCompare(String(b.name || ''), 'ko');
 }
 
 function sortKey(key) {
@@ -320,8 +317,6 @@ const PAGE_RENDER = {
   items: () => renderItems(),
   // 아래 둘은 페이저가 없지만 정렬이 바뀌면 다시 그려야 한다
   gather: () => renderGather(),
-  instrument: () => renderInstruments(),
-  music: () => renderMusic(),
   facial: () => renderSocial(),
   behaviour: () => renderSocial(),
 };
