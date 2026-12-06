@@ -97,6 +97,8 @@ def describe(target: dict) -> str:
         return " 또는 ".join(describe(t) for t in target.get("of") or [])
     if target.get("type") == "costume":
         return f"{target.get('name')} {F.RARITY_KO.get(target.get('min'), '일반')} 이상"
+    if target.get("type") == "part":
+        return f"{target.get('part')} 의상 {F.RARITY_KO.get(target.get('min'), '일반')} 이상"
     if target.get("type") == "dye":
         return f"지정 염색약 {target.get('color')}"
     return "특수 물품·엘리트 이상만"

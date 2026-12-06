@@ -32,6 +32,17 @@ class JudgeTest(unittest.TestCase):
         self.assertTrue(F.wanted(IT["2"], t))
         self.assertFalse(F.wanted(IT["4"], t))
 
+    def test_part(self):
+        # 의상 이름 대신 부위 — 그 부위 의상이면 무엇이든, 희귀도 하한은 같다
+        t = F.target({"type": "part", "part": "장갑", "min": "Uncommon"})
+        self.assertEqual(t, {"type": "part", "part": "장갑", "min": "Uncommon"})
+        self.assertFalse(F.wanted(IT["1"], t))
+        self.assertTrue(F.wanted(IT["2"], t))
+        self.assertFalse(F.wanted(IT["3"], t))
+        self.assertEqual(F.target({"type": "part"}), {"type": "none"})
+        self.assertEqual(free_draw.describe(t), "장갑 의상 고급 이상")
+        self.assertEqual(F.choices(TABLE)["parts"], ["투구", "장갑"])
+
     def test_dye_color(self):
         self.assertTrue(F.wanted(IT["4"], {"type": "dye", "color": "#718c41"}))
         self.assertFalse(F.wanted(IT["4"], {"type": "dye", "color": "#000000"}))

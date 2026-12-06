@@ -20,7 +20,7 @@ from pathlib import Path
 
 from . import gamesheet as G
 
-FORMAT = 1
+FORMAT = 2   # 2: 직업 이름이 미출시 직업 이름으로 덮이던 것 (2026-12-06)
 SHEET = "CashShopDailyFreeDraw"
 
 RARITY = ("Common", "Uncommon", "Rare", "Elite", "Epic", "Legendary")
@@ -32,6 +32,7 @@ FIXED_DYE = "DyeAmpoule_FixedColor"
 MONEY_NAMES = {"Coin_SouthRegionToken": "하트 토큰"}   # 화면 이름 (2026-11-27 캐시샵 화면)
 PART_KO = {"head": "머리", "helmet": "투구", "top": "상의", "bottom": "하의", "onepiece": "한벌옷", "hand": "장갑",
            "gloves": "장갑", "shoes": "신발", "shose": "신발", "foot": "신발"}   # 게임 이름의 오타(Shose·Onepiece)도 같이
+PART_ORDER = ("투구", "머리", "상의", "하의", "한벌옷", "장갑", "신발")   # 화면 부위 목록 순서
 
 
 def symbol_id(name: str) -> int:
@@ -63,7 +64,9 @@ def _consumables(sh: G.Sheets) -> dict[int, tuple[str, str]]:
 
 def _job_names(sh: G.Sheets) -> dict[str, str]:
     """직업 키(Warrior·HighHealer …) → 한국어 직업 이름. CombatJob 행 2바이트째의 문자열 (2026-11-27 실측:
-    '견습 전사'·'기사'·'대검전사'). 못 읽으면 그 직업은 빠진다."""
+    '견습 전사'·'기사'·'대검전사'). 못 읽으면 그 직업은 빠진다.
+    아직 안 나온 직업은 나온 직업의 아이콘을 빌려 써 키가 겹친다 (SwordMaster = 검술사·바바리안, Dancer = 댄서·인형사 …).
+    시트에서 먼저 나오는 행이 나온 직업이라 첫 이름을 쓴다 (2026-12-06, 뒤 행이 덮어 의상이 미출시 직업 밑에 있었다)."""
     from .dress.names import combat_jobs
     if "CombatJob" not in sh:
         return {}
@@ -72,7 +75,8 @@ def _job_names(sh: G.Sheets) -> dict[str, str]:
     out = {}
     for jid, k in combat_jobs(sh).items():
         try:
-            out[k] = G.Reader(s.row(rows[jid]), 2, sh.text).s()
+            if k not in out:
+                out[k] = G.Reader(s.row(rows[jid]), 2, sh.text).s()
         except (G.SheetError, IndexError, KeyError, ValueError):
             pass
     return out
@@ -149,7 +153,8 @@ def special(it: dict | None) -> str | None:
 
 
 def wanted(it: dict | None, target: dict) -> bool:
-    """목표에 맞나. target: {'type': 'costume', 'name', 'min'(희귀도)} · {'type': 'dye', 'color'} · {'type': 'none'}
+    """목표에 맞나. target: {'type': 'costume', 'name', 'min'(희귀도)} · {'type': 'part', 'part'(상의·장갑 …), 'min'}
+    · {'type': 'dye', 'color'} · {'type': 'none'}
     · {'type': 'any', 'of': [목표, …]} (그중 하나라도 맞으면 — 화면의 '+' 로 더한 조건, 사용자 2026-12-06)."""
     if not it:
         return False
@@ -159,13 +164,15 @@ def wanted(it: dict | None, target: dict) -> bool:
     if kind == "costume":
         return it["kind"] == "costume" and it["name"] == target.get("name") \
             and rank(it["rarity"]) >= rank(target.get("min") or RARITY[0])
+    if kind == "part":   # 의상 이름 대신 부위 — 그 부위 의상이면 무엇이든 (사용자 2026-12-06)
+        return it["kind"] == "costume" and it.get("part") == target.get("part")             and rank(it["rarity"]) >= rank(target.get("min") or RARITY[0])
     if kind == "dye":
         return it["kind"] == "dye" and it.get("color", "").upper() == str(target.get("color") or "").upper()
     return False
 
 
 def target(pick: dict | None) -> dict:
-    """화면에서 고른 것 {type, name, min, color, more: [{type, name, min, color}, …]} → wanted 가 보는 목표.
+    """화면에서 고른 것 {type, name, part, min, color, more: [{type, name, part, min, color}, …]} → wanted 가 보는 목표.
     more 는 '+' 로 더한 조건 — 첫 조건이나 그중 하나라도 뜨면 멈춘다 ('any'). 같은 조건은 한 번만.
     맞는 조건이 없으면 'none' (특수 물품·엘리트 이상만)."""
     pick = pick or {}
@@ -180,9 +187,12 @@ def target(pick: dict | None) -> dict:
 
 
 def _one(pick: dict) -> dict:
-    """조건 하나 {type, name, min, color} → 목표. 모르는 종류면 'none'."""
+    """조건 하나 {type, name, part, min, color} → 목표. 모르는 종류면 'none'."""
+    low = pick.get("min") if pick.get("min") in RARITY else RARITY[0]
     if pick.get("type") == "costume" and pick.get("name"):
-        return {"type": "costume", "name": pick["name"], "min": pick.get("min") if pick.get("min") in RARITY else RARITY[0]}
+        return {"type": "costume", "name": pick["name"], "min": low}
+    if pick.get("type") == "part" and pick.get("part"):
+        return {"type": "part", "part": pick["part"], "min": low}
     if pick.get("type") == "dye" and pick.get("color"):
         return {"type": "dye", "color": str(pick["color"]).upper()}
     return {"type": "none"}
@@ -201,7 +211,7 @@ def judge(items: list[dict | None], target: dict) -> tuple[int, str] | None:
 
 
 def choices(table: dict) -> dict:
-    """화면 드롭다운: 의상(직업별, 이름마다 한 줄)·지정 염색약 색·희귀도."""
+    """화면 드롭다운: 의상(직업별, 이름마다 한 줄)·의상 부위·지정 염색약 색·희귀도."""
     jobs = table.get("jobs") or {}
     seen, costumes, colors = set(), [], set()
     for it in table.get("items", {}).values():
@@ -212,5 +222,7 @@ def choices(table: dict) -> dict:
             colors.add(it["color"])
     costumes.sort(key=lambda c: (c["job"], c["name"]))
     rarities = sorted({it["rarity"] for it in table.get("items", {}).values() if it["kind"] == "costume"}, key=rank)
-    return {"costumes": costumes, "colors": sorted(colors),
+    parts = {c["part"] for c in costumes}
+    parts = [p for p in PART_ORDER if p in parts] + sorted(parts - set(PART_ORDER))
+    return {"costumes": costumes, "parts": parts, "colors": sorted(colors),
             "rarities": [{"key": r, "name": RARITY_KO.get(r, r)} for r in rarities]}

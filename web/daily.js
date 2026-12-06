@@ -263,6 +263,7 @@ function paintFreeDraw() {
     dl.fd = c;
     const saved = pref('freeDraw', {});
     $('#fd-costume').innerHTML = fdCostumeOptions(saved.name);
+    $('#fd-part').innerHTML = selectOptions(c.parts || [], saved.part);
     $('#fd-min').innerHTML = fdMinOptions(saved.min);
     $('#fd-color').innerHTML = selectOptions(c.colors, saved.color);
     fdPaintColors($('#fd-color'));
@@ -301,9 +302,10 @@ function fdInk(hex) {
 }
 
 // 한 줄(첫 줄 또는 '+' 로 더한 줄)의 종류에 맞춰 칸을 숨기고 색 칸을 칠한다
-function fdShowRow(type, costume, min, color) {
+function fdShowRow(type, costume, part, min, color) {
   costume.classList.toggle('hidden', type !== 'costume');
-  min.classList.toggle('hidden', type !== 'costume');
+  part.classList.toggle('hidden', type !== 'part');
+  min.classList.toggle('hidden', type !== 'costume' && type !== 'part');
   color.classList.toggle('hidden', type !== 'dye');
   const on = type === 'dye' && color.value;
   color.style.background = on ? color.value : '';
@@ -311,7 +313,7 @@ function fdShowRow(type, costume, min, color) {
 }
 
 function freeDrawShow() {
-  fdShowRow($('#fd-type').value, $('#fd-costume'), $('#fd-min'), $('#fd-color'));
+  fdShowRow($('#fd-type').value, $('#fd-costume'), $('#fd-part'), $('#fd-min'), $('#fd-color'));
 }
 
 /* '+' 로 더한 조건 줄 — 첫 줄이나 이 줄들 중 하나라도 뜨면 멈춘다 (파이썬 mabi/freedraw.target 의 more) */
@@ -319,8 +321,9 @@ function fdMoreRender() {
   const box = $('#fd-more');
   box.innerHTML = dl.fdMore.map((m, i) => '<div class="row fd-row" data-fd-row="' + i + '">' +
     '<span class="muted ab-lab">또는</span>' +
-    '<select data-fd="type">' + selectOptions([['costume', '의상'], ['dye', '지정 염색약']], m.type || 'costume') + '</select>' +
+    '<select data-fd="type">' + selectOptions([['costume', '의상'], ['part', '의상 부위'], ['dye', '지정 염색약']], m.type || 'costume') + '</select>' +
     '<select data-fd="name" title="직업별 의상">' + fdCostumeOptions(m.name) + '</select>' +
+    '<select data-fd="part" title="의상 부위">' + selectOptions(dl.fd.parts || [], m.part) + '</select>' +
     '<select data-fd="min" title="이 희귀도 이상이면 멈춤">' + fdMinOptions(m.min) + '</select>' +
     '<select data-fd="color" title="지정 염색약 색 코드">' + selectOptions(dl.fd.colors, m.color) + '</select>' +
     '<button class="btn btn-tiny" data-fd-del="' + i + '" title="이 조건 빼기">×</button></div>').join('');
@@ -331,20 +334,20 @@ function fdMoreRender() {
 function fdMoreShow() {
   $('#fd-more').querySelectorAll('[data-fd-row]').forEach((row) => {
     const f = (k) => row.querySelector('[data-fd="' + k + '"]');
-    fdShowRow(f('type').value, f('name'), f('min'), f('color'));
+    fdShowRow(f('type').value, f('name'), f('part'), f('min'), f('color'));
   });
 }
 
 function fdMoreRead() {
   dl.fdMore = [...$('#fd-more').querySelectorAll('[data-fd-row]')].map((row) => {
     const v = (k) => row.querySelector('[data-fd="' + k + '"]').value;
-    return { type: v('type'), name: v('name'), min: v('min'), color: v('color') };
+    return { type: v('type'), name: v('name'), part: v('part'), min: v('min'), color: v('color') };
   });
 }
 
 function freeDrawPick() {
   fdMoreRead();
-  const pick = { type: $('#fd-type').value, name: $('#fd-costume').value, min: $('#fd-min').value,
+  const pick = { type: $('#fd-type').value, name: $('#fd-costume').value, part: $('#fd-part').value, min: $('#fd-min').value,
     color: $('#fd-color').value, limit: Math.max(1, parseInt($('#fd-limit').value, 10) || 100), more: dl.fdMore };
   setPref('freeDraw', pick);
   freeDrawShow();
@@ -938,7 +941,7 @@ bindPick('dr', 'drillChars');
 bindStartQueue('dr', drillSpec, startHomework);
 $('#en-start').addEventListener('click', startEnhance);
 $('#fd-start').addEventListener('click', startFreeDraw);
-['#fd-type', '#fd-costume', '#fd-min', '#fd-color', '#fd-limit'].forEach((s) => $(s).addEventListener('change', freeDrawPick));
+['#fd-type', '#fd-costume', '#fd-part', '#fd-min', '#fd-color', '#fd-limit'].forEach((s) => $(s).addEventListener('change', freeDrawPick));
 $('#fd-add').addEventListener('click', () => {
   if (!dl.fd) return;
   fdMoreRead();
