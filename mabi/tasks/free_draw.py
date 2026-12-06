@@ -1,7 +1,7 @@
 """캐시샵 매일 무료 상품 갱신 반복 (기타 숙제): 열어 둔 '매일 무료 상품' 창에서 '상품 갱신' 을 눌러, 노리는 상품이 뜨면 멈춘다
 (사용자, 2026-11-27). 어디로 찾아가지 않는다 — 캐시샵 추천 픽 탭은 사람이 열어 둔다.
 
-노리는 것: 의상(이름 + 최소 희귀도) 또는 지정 염색약(색 코드). 목표와 상관없이 특수 물품(연금술 촉매·미가공 골드/데카 원석)이나
+노리는 것: 의상(이름 + 최소 희귀도) 또는 지정 염색약(색 코드). 여러 개를 걸면 그중 하나라도 뜨면 멈춘다. 목표와 상관없이 특수 물품(연금술 촉매·미가공 골드/데카 원석)이나
 엘리트 이상이 떠도 멈춘다 (mabi.freedraw.judge).
 결과는 패킷 shop.free_draw (세 칸 시트 행 id) — 누를 때마다 온다 (caps/freedraw1). 거절(갱신권 부족 등)이 오면 멈춘다.
 버튼은 글자('상품 갱신')로 찾아 누른다. 누른 뒤 응답이 없으면 '리스트를 갱신하시겠습니까?' 확인 창인지 본다 — 일주일에 한 번쯤
@@ -93,6 +93,8 @@ def repeat(bot: Bot, table: dict, target: dict, limit: int, on_try=None) -> dict
 
 
 def describe(target: dict) -> str:
+    if target.get("type") == "any":
+        return " 또는 ".join(describe(t) for t in target.get("of") or [])
     if target.get("type") == "costume":
         return f"{target.get('name')} {F.RARITY_KO.get(target.get('min'), '일반')} 이상"
     if target.get("type") == "dye":

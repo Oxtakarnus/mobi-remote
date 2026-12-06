@@ -72,6 +72,22 @@ class TargetTest(unittest.TestCase):
         self.assertEqual(F.target({"type": "costume"}), {"type": "none"})   # 이름이 없으면 특수만
         self.assertEqual(F.target(None), {"type": "none"})
 
+    def test_target_or(self):
+        """'+' 로 더한 조건 — 그중 하나라도 뜨면 멈춘다. 빈 조건·같은 조건은 빠진다."""
+        t = F.target({"type": "costume", "name": "기사 투구", "min": "Elite",
+                      "more": [{"type": "dye", "color": "#718c41"}, {"type": "costume"},
+                               {"type": "dye", "color": "#718C41"}, "x"]})
+        self.assertEqual(t, {"type": "any", "of": [{"type": "costume", "name": "기사 투구", "min": "Elite"},
+                                                   {"type": "dye", "color": "#718C41"}]})
+        self.assertTrue(F.wanted(IT["4"], t))
+        self.assertFalse(F.wanted(IT["1"], t))
+        self.assertEqual(F.judge([IT["1"], IT["6"], IT["4"]], t), (2, "목표"))
+        # 첫 조건이 '특수만' 이어도 더한 조건은 산다
+        self.assertEqual(F.target({"type": "none", "more": [{"type": "dye", "color": "#718C41"}]}),
+                         {"type": "dye", "color": "#718C41"})
+        from mabi.tasks.free_draw import describe
+        self.assertEqual(describe(t), "기사 투구 엘리트 이상 또는 지정 염색약 #718C41")
+
     def test_card(self):
         from gui_app.queue_api import free_draw_card, FREE_DRAW_LIMIT
         c = free_draw_card({"type": "dye", "color": "#718C41", "limit": 30})

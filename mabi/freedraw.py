@@ -149,10 +149,13 @@ def special(it: dict | None) -> str | None:
 
 
 def wanted(it: dict | None, target: dict) -> bool:
-    """목표에 맞나. target: {'type': 'costume', 'name', 'min'(희귀도)} · {'type': 'dye', 'color'} · {'type': 'none'}."""
+    """목표에 맞나. target: {'type': 'costume', 'name', 'min'(희귀도)} · {'type': 'dye', 'color'} · {'type': 'none'}
+    · {'type': 'any', 'of': [목표, …]} (그중 하나라도 맞으면 — 화면의 '+' 로 더한 조건, 사용자 2026-12-06)."""
     if not it:
         return False
     kind = target.get("type")
+    if kind == "any":
+        return any(wanted(it, t) for t in target.get("of") or [])
     if kind == "costume":
         return it["kind"] == "costume" and it["name"] == target.get("name") \
             and rank(it["rarity"]) >= rank(target.get("min") or RARITY[0])
@@ -162,8 +165,22 @@ def wanted(it: dict | None, target: dict) -> bool:
 
 
 def target(pick: dict | None) -> dict:
-    """화면에서 고른 것 {type, name, min, color} → wanted 가 보는 목표. 모르는 종류면 'none' (특수 물품·엘리트 이상만)."""
+    """화면에서 고른 것 {type, name, min, color, more: [{type, name, min, color}, …]} → wanted 가 보는 목표.
+    more 는 '+' 로 더한 조건 — 첫 조건이나 그중 하나라도 뜨면 멈춘다 ('any'). 같은 조건은 한 번만.
+    맞는 조건이 없으면 'none' (특수 물품·엘리트 이상만)."""
     pick = pick or {}
+    out = []
+    for p in [pick, *(pick.get("more") or [])]:
+        t = _one(p if isinstance(p, dict) else {})
+        if t["type"] != "none" and t not in out:
+            out.append(t)
+    if not out:
+        return {"type": "none"}
+    return out[0] if len(out) == 1 else {"type": "any", "of": out}
+
+
+def _one(pick: dict) -> dict:
+    """조건 하나 {type, name, min, color} → 목표. 모르는 종류면 'none'."""
     if pick.get("type") == "costume" and pick.get("name"):
         return {"type": "costume", "name": pick["name"], "min": pick.get("min") if pick.get("min") in RARITY else RARITY[0]}
     if pick.get("type") == "dye" and pick.get("color"):

@@ -262,35 +262,82 @@ function paintFreeDraw() {
     if (!c || !c.ok) { $('#fd-start').disabled = true; $('#fd-start').title = (c && c.message) || '목록을 못 읽음'; return; }
     dl.fd = c;
     const saved = pref('freeDraw', {});
-    const jobs = [];
-    c.costumes.forEach((x) => { if (!jobs.includes(x.job)) jobs.push(x.job); });
-    $('#fd-costume').innerHTML = jobs.map((j) => '<optgroup label="' + esc(j) + '">' +
-      selectOptions(c.costumes.filter((x) => x.job === j).map((x) => [x.name, x.name + ' · ' + x.part]), saved.name) +
-      '</optgroup>').join('');
-    $('#fd-min').innerHTML = selectOptions(c.rarities.map((r) => [r.key, r.name + ' 이상']), saved.min || 'Common');
+    $('#fd-costume').innerHTML = fdCostumeOptions(saved.name);
+    $('#fd-min').innerHTML = fdMinOptions(saved.min);
     $('#fd-color').innerHTML = selectOptions(c.colors, saved.color);
-    // 색 칠하기는 style 속성 대신 CSSOM 으로 (화면 CSP 가 인라인 style 속성을 막는다)
-    [...$('#fd-color').options].forEach((o) => { o.style.background = o.value; });
+    fdPaintColors($('#fd-color'));
     $('#fd-type').value = saved.type || 'costume';
     $('#fd-limit').value = saved.limit || 100;
+    dl.fdMore = Array.isArray(saved.more) ? saved.more : [];
+    fdMoreRender();
     freeDrawShow();
   });
 }
 
+function fdCostumeOptions(cur) {
+  const c = dl.fd, jobs = [];
+  c.costumes.forEach((x) => { if (!jobs.includes(x.job)) jobs.push(x.job); });
+  return jobs.map((j) => '<optgroup label="' + esc(j) + '">' +
+    selectOptions(c.costumes.filter((x) => x.job === j).map((x) => [x.name, x.name + ' · ' + x.part]), cur) +
+    '</optgroup>').join('');
+}
+
+function fdMinOptions(cur) {
+  return selectOptions(dl.fd.rarities.map((r) => [r.key, r.name + ' 이상']), cur || 'Common');
+}
+
+// 색 칠하기는 style 속성 대신 CSSOM 으로 (화면 CSP 가 인라인 style 속성을 막는다)
+function fdPaintColors(sel) {
+  [...sel.options].forEach((o) => { o.style.background = o.value; });
+}
+
+// 한 줄(첫 줄 또는 '+' 로 더한 줄)의 종류에 맞춰 칸을 숨기고 색 칸을 칠한다
+function fdShowRow(type, costume, min, color) {
+  costume.classList.toggle('hidden', type !== 'costume');
+  min.classList.toggle('hidden', type !== 'costume');
+  color.classList.toggle('hidden', type !== 'dye');
+  color.style.background = type === 'dye' && color.value ? color.value : '';
+}
+
 function freeDrawShow() {
-  const type = $('#fd-type').value;
-  $('#fd-costume').classList.toggle('hidden', type !== 'costume');
-  $('#fd-min').classList.toggle('hidden', type !== 'costume');
-  $('#fd-color').classList.toggle('hidden', type !== 'dye');
-  const col = $('#fd-color').value;
-  $('#fd-color').style.background = type === 'dye' && col ? col : '';
+  fdShowRow($('#fd-type').value, $('#fd-costume'), $('#fd-min'), $('#fd-color'));
+}
+
+/* '+' 로 더한 조건 줄 — 첫 줄이나 이 줄들 중 하나라도 뜨면 멈춘다 (파이썬 mabi/freedraw.target 의 more) */
+function fdMoreRender() {
+  const box = $('#fd-more');
+  box.innerHTML = dl.fdMore.map((m, i) => '<div class="row" data-fd-row="' + i + '">' +
+    '<span class="muted ab-lab">또는</span>' +
+    '<select data-fd="type">' + selectOptions([['costume', '의상'], ['dye', '지정 염색약']], m.type || 'costume') + '</select>' +
+    '<select data-fd="name" title="직업별 의상">' + fdCostumeOptions(m.name) + '</select>' +
+    '<select data-fd="min" title="이 희귀도 이상이면 멈춤">' + fdMinOptions(m.min) + '</select>' +
+    '<select data-fd="color" title="지정 염색약 색 코드">' + selectOptions(dl.fd.colors, m.color) + '</select>' +
+    '<button class="btn btn-tiny" data-fd-del="' + i + '" title="이 조건 빼기">×</button></div>').join('');
+  box.querySelectorAll('[data-fd="color"]').forEach(fdPaintColors);
+  fdMoreShow();
+}
+
+function fdMoreShow() {
+  $('#fd-more').querySelectorAll('[data-fd-row]').forEach((row) => {
+    const f = (k) => row.querySelector('[data-fd="' + k + '"]');
+    fdShowRow(f('type').value, f('name'), f('min'), f('color'));
+  });
+}
+
+function fdMoreRead() {
+  dl.fdMore = [...$('#fd-more').querySelectorAll('[data-fd-row]')].map((row) => {
+    const v = (k) => row.querySelector('[data-fd="' + k + '"]').value;
+    return { type: v('type'), name: v('name'), min: v('min'), color: v('color') };
+  });
 }
 
 function freeDrawPick() {
+  fdMoreRead();
   const pick = { type: $('#fd-type').value, name: $('#fd-costume').value, min: $('#fd-min').value,
-    color: $('#fd-color').value, limit: Math.max(1, parseInt($('#fd-limit').value, 10) || 100) };
+    color: $('#fd-color').value, limit: Math.max(1, parseInt($('#fd-limit').value, 10) || 100), more: dl.fdMore };
   setPref('freeDraw', pick);
   freeDrawShow();
+  fdMoreShow();
   return pick;
 }
 
@@ -881,6 +928,22 @@ bindStartQueue('dr', drillSpec, startHomework);
 $('#en-start').addEventListener('click', startEnhance);
 $('#fd-start').addEventListener('click', startFreeDraw);
 ['#fd-type', '#fd-costume', '#fd-min', '#fd-color', '#fd-limit'].forEach((s) => $(s).addEventListener('change', freeDrawPick));
+$('#fd-add').addEventListener('click', () => {
+  if (!dl.fd) return;
+  fdMoreRead();
+  dl.fdMore.push({ type: 'costume', min: 'Common' });
+  fdMoreRender();
+  freeDrawPick();
+});
+$('#fd-more').addEventListener('change', freeDrawPick);
+$('#fd-more').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-fd-del]');
+  if (!b) return;
+  fdMoreRead();
+  dl.fdMore.splice(+b.dataset.fdDel, 1);
+  fdMoreRender();
+  freeDrawPick();
+});
 bindPick('fb', 'fbChars');
 $('#fb-boss').addEventListener('change', () => { paintFieldBossLevels($('#fb-level').value); fieldBossPick(); });
 $('#fb-level').addEventListener('change', fieldBossPick);
