@@ -306,7 +306,7 @@ function freeDrawShow() {
 /* '+' 로 더한 조건 줄 — 첫 줄이나 이 줄들 중 하나라도 뜨면 멈춘다 (파이썬 mabi/freedraw.target 의 more) */
 function fdMoreRender() {
   const box = $('#fd-more');
-  box.innerHTML = dl.fdMore.map((m, i) => '<div class="row" data-fd-row="' + i + '">' +
+  box.innerHTML = dl.fdMore.map((m, i) => '<div class="row fd-row" data-fd-row="' + i + '">' +
     '<span class="muted ab-lab">또는</span>' +
     '<select data-fd="type">' + selectOptions([['costume', '의상'], ['dye', '지정 염색약']], m.type || 'costume') + '</select>' +
     '<select data-fd="name" title="직업별 의상">' + fdCostumeOptions(m.name) + '</select>' +

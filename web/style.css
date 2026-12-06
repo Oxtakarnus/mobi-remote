@@ -249,6 +249,10 @@ pre { user-select: text; }
 .toolbar input[type="search"], .toolbar input[type="text"] { flex: 1 1 140px; min-width: 90px; }
 .toolbar .muted { white-space: nowrap; }
 .row { display: flex; gap: 8px; align-items: center; }
+/* 무료 상품 갱신 조건 줄 — 칸 사이·줄 사이를 조금 띄운다 */
+.fd-row { gap: 10px; }
+#fd-more { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+#fd-more:empty { display: none; }
 .spacer { flex: 1; }
 
 input[type="text"], input[type="search"], input[type="number"], input:not([type]), select {
