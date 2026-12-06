@@ -163,6 +163,10 @@ class Table:
                 outs.append(g)
         return dict(outs[0]) if len(outs) == 1 else None
 
+    def goods(self) -> set[str]:
+        """모든 일의 '보유' 목표 물품 이름 — 화면 글자를 물품 이름으로 맞출 때 (arbeit.popup_rows)."""
+        return {n for j in self.jobs for _, n, _ in _have(j)}
+
     def kinds(self, title: str) -> dict[str, str]:
         """물품 이름 → 종류 ('item' · 'equipment') — 제목이 같은 일들 것을 모두."""
         return {n: k for j in self.match(title) for k, n, _ in _have(j)}

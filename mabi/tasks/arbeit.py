@@ -205,13 +205,17 @@ def popup_rows(bot: Bot, seen) -> list[tuple[str, int | None]]:
     레시피 표·채집 목록의 이름 (띄어쓰기만 달라도 같은 것), 개수는 같은 줄의 '보유 / 필요' 글자 ('0 / 6').
     지원 직후나 이 창이 떠 있는 동안엔 CLI 가 조건을 주지 않을 때가 있다 (get_quests 가 빈 목록 — 2026-11-24 '말린 찻잎': 1시간
     가공품인데 조건을 몰라 '구하는 방법' 맨 위 길드 상점으로 가 3분 서 있다가 채집이 멈춤으로 끝남).
-    표·목록에 없는 글자(잘못 읽음)는 뺀다 — 모르는 것을 정하지 않는다."""
+    표·목록에 없는 글자(잘못 읽음)는 뺀다 — 모르는 것을 정하지 않는다.
+    아르바이트 표의 목표 물품도 이름으로 안다 — 채집도 제작도 안 되는 물품(상급 생가죽+ 등)을 못 읽으면 '채집으로 못 구하는
+    물품' 으로 넘기지 못하고 채집하러 가 3분 서 있다가 '채집이 멈춤' 으로 끝났다 (2026-12-06 국경 수비대 물자 보급)."""
     dx, dy, w, h = bot.cfg["arbeit"]["item_rows_from_title"]
     names = set(gatherable(bot) or ())
     try:
         names |= {r.get("product") or r["name"] for r in craft.data().recipes.load()}
     except RuntimeError:
         pass
+    if (table := arbeitdata.table()) is not None:
+        names |= table.goods()
     known = {ocr.nospace(n): n for n in names}
     texts = ocr.find_texts(seen.frame, (seen.hit.x + dx, seen.hit.y + dy, w, h))
     out: dict[str, int | None] = {}

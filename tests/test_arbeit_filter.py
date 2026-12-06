@@ -496,6 +496,22 @@ class PopupItemsTest(unittest.TestCase):
                     mock.patch.object(arbeit.ocr, "find_texts", return_value=texts):
                 self.assertEqual(arbeit.popup_rows(self._bot(), seen), [("말린 찻잎", None)], texts)
 
+    def test_arbeit_goods_known(self):
+        """채집도 제작도 안 되는 물품도 아르바이트 표에 있으면 이름으로 읽는다 → '채집으로 못 구하는 물품 부족' 으로 넘긴다
+        (2026-12-06 상급 생가죽+ 를 못 읽어 채집하러 가 3분 서 있었다)."""
+        from types import SimpleNamespace
+        from mabi import monitor
+        texts = [("백동 광석", 800, 775), ("0 / 100", 1170, 775), ("상급 생가죽+", 800, 865), ("14 / 20", 1170, 865)]
+        table = SimpleNamespace(goods=lambda: {"백동 광석", "상급 생가죽+"})
+        seen = SimpleNamespace(frame=None, hit=SimpleNamespace(x=0, y=0))
+        with mock.patch.object(arbeit, "gatherable", return_value={"백동 광석"}),                 mock.patch.object(arbeit.arbeitdata, "table", return_value=table),                 mock.patch.object(arbeit.ocr, "find_texts", return_value=texts):
+            rows = arbeit.popup_rows(self._bot(), seen)
+            self.assertEqual(rows, [("백동 광석", 100), ("상급 생가죽+", 6)])
+            bot = mock.MagicMock()
+            bot.cfg = {"arbeit": {"alter_max_sec": 120}}
+            r = arbeit.short_of(bot, monitor.Ctx("arbeit", "일", job=True), [n for n, _ in rows], dict(rows))
+        self.assertEqual(r, "채집으로 못 구하는 물품 부족 (상급 생가죽+)")
+
 
 class ShortOfTest(unittest.TestCase):
     """모자란 물품으로 정하기 — 진행 전 가름(make_or_skip)과 같은 규칙. 개수를 모를 때 (아래) 는 예전 규칙."""
