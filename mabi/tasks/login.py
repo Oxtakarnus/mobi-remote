@@ -319,6 +319,17 @@ def _clear_screen(bot: Bot) -> bool:
     return bool(touch_prompt(bot, frame) or reward_button(bot, frame))
 
 
+def _leave_side_area(bot: Bot) -> bool:
+    """따로 된 구역(여관 보관함 구역·마이 홈·스텔라 돔)에서 접속했으면 나온다. 나왔으면 True.
+    시작 정리(_leave_dungeon)는 캐릭터를 바꾸기 전 캐릭터만 본다 — 새로 고른 캐릭터가 여관 안에서 접속하면 요일 던전
+    이동이 안 돼 세 번 헛돌고 실패했다 (2026-12-08 세 캐릭터)."""
+    from .exits import leave_instance
+    from ..place import SIDE_AREAS, place
+    if place(bot).kind not in SIDE_AREAS:
+        return False
+    return leave_instance(bot)
+
+
 def _leave_dungeon(bot: Bot) -> bool:
     """던전 안이거나 클리어/보상 화면에 남아 있으면 (중단·충돌 뒤 다시 시작한 경우) 마무리하고 나온다."""
     from .clear import after_clear
@@ -635,5 +646,7 @@ class _Login:
             bot.log.info(f"접속 직후 화면 처리: {', '.join(handled)}")
         closed = bot.dismiss_popups()
         bot.to_main()
+        if _leave_side_area(bot):
+            handled.append("여관·마이 홈에서 나옴")
         extra = handled + ([f"팝업 {closed}개"] if closed else [])
         return f"{self.name} 접속 완료" + (f" ({', '.join(extra)})" if extra else "")

@@ -150,3 +150,22 @@ class EnterAgainTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SideAreaAfterLoginTest(unittest.TestCase):
+    """새로 고른 캐릭터가 여관 보관함 구역에서 접속하면 숙제 전에 나온다 (2026-12-08 요일 던전 이동 헛돎 세 번)."""
+
+    def test_leaves_inn(self):
+        bot = mock.MagicMock()
+        with mock.patch.object(place_mod, "place", return_value=SimpleNamespace(kind=place_mod.HOUSING_INN)), \
+                mock.patch.object(exits, "leave_instance", return_value=True) as leave:
+            self.assertTrue(login._leave_side_area(bot))
+        leave.assert_called_once_with(bot)
+
+    def test_stays_in_town(self):
+        bot = mock.MagicMock()
+        for kind in (OPEN_FIELD, None):  # 마을 · 모름(로딩 중)은 그대로
+            with mock.patch.object(place_mod, "place", return_value=SimpleNamespace(kind=kind)), \
+                    mock.patch.object(exits, "leave_instance") as leave:
+                self.assertFalse(login._leave_side_area(bot))
+            leave.assert_not_called()
