@@ -39,9 +39,11 @@ CAMERA_MOVED = 1.0  # 맵에 들어와 처음 받은 내 자리에서 이만큼 
 CAMERA_ICON_MIN = 0.7   # 카메라 아이콘 그림 점수가 이보다 낮으면 모름 (HUD 가 없을 때 등)
 CAMERA_ICON_GAP = 0.15  # 수동·자동 두 그림 점수가 이만큼은 벌어져야 한쪽으로 본다 (서로 다른 쪽엔 0.5 안팎)
 CAMERA_SWITCH = 0.5     # 자동 → 수동으로 바꾸고 아이콘을 다시 보기까지
-AIM_PRESS = 0.5    # 방향 잴 때 W 를 누르는 초 (약 2.7칸)
+AIM_PRESS = 0.7    # 방향 잴 때 W 를 누르는 초 (약 3.9칸)
 AIM_SETTLE = 0.45  # 뗀 뒤 자리가 따라오길 기다리는 초 (위치 읽기가 늦다 — LAG 와 같은 까닭)
-AIM_MOVE = 1.2     # 이만큼 넘게 가야 잰 것으로 (막혔거나 밀리는 중이면 다시)
+AIM_TICK = 0.05    # 누르는 동안 패킷 내 자리를 보는 간격
+AIM_SKIP = 0.2     # 누르고 이만큼은 앞 움직임(나침반 자동 이동)이 남아 있어 재는 데서 뺀다
+AIM_MOVE = 1.0     # (누른 직후를 뺀) 이만큼 넘게 가야 잰 것으로 (막혔거나 밀리는 중이면 다시)
 AIM_RETRY = 3.0    # 못 쟀으면 이만큼 뒤 다시
 AIM_TRIES = 3      # 연달아 이만큼 못 재면 이 맵(이번 부활)에선 그만 — 앞 값 그대로
 AIM_REVIVE = 2.0   # 쓰러졌다 일어나고 이만큼 뒤 다시 잰다
@@ -221,12 +223,28 @@ class SpearDodge:
         눌러 목표 진행으로 돌아간다 (사용자 12-09). 못 쟀으면 (막힘·밀림) AIM_RETRY 뒤 다시, AIM_TRIES 번 연달아 못 재면 그만."""
         st, s, bot = self.st, self.bot.packets.state, self.bot
         self.manual_camera(keys.of(bot, "camera"))
-        p0 = self.my_pos(fresh=True)
+        # 누르는 동안 패킷 내 자리를 계속 본다 — CLI 자리는 늦게 바뀌어 누르기 전·뗀 뒤를 CLI 로 읽으면 0.1~0.5칸으로
+        # 나와 세 번 다 못 쟀다 (12-09 21:10 함께하기). 누른 직후는 앞 움직임이 남아 빼고 (AIM_SKIP), 뗀 뒤 멈춘 자리까지.
+        seen: list[tuple[float, float]] = []
+        n_press, n_skip = round(AIM_PRESS / AIM_TICK), round(AIM_SKIP / AIM_TICK)
+
+        def look(i: int) -> None:
+            q = st.where(s.me, 0.3)
+            if q and i >= n_skip and (not seen or q != seen[-1]):
+                seen.append(q)
+        pre = st.where(s.me, 3.0) or self.my_pos(fresh=True)
         bot.input.hold(("w",))
-        time.sleep(AIM_PRESS)
+        for i in range(n_press):
+            time.sleep(AIM_TICK)
+            look(i)
         bot.input.hold(())
-        time.sleep(AIM_SETTLE)
-        p1 = self.my_pos(fresh=True)
+        for _ in range(round(AIM_SETTLE / AIM_TICK)):
+            time.sleep(AIM_TICK)
+            look(n_press)
+        if len(seen) >= 2:
+            p0, p1 = seen[0], seen[-1]
+        else:  # 패킷 자리가 모자라면 누르기 전 자리 → 지금 자리 (CLI 가 늦으면 못 잰 것으로 나온다)
+            p0, p1 = pre, (seen[-1] if seen else self.my_pos(fresh=True))
         now = time.monotonic()
         moved = math.dist(p0, p1) if p0 and p1 else 0.0
         if moved < AIM_MOVE:

@@ -316,18 +316,22 @@ class KeysTest(unittest.TestCase):
         sd._with_focus = lambda fn: fn()
         pos = [(0.0, 100.0)]
         step = {"w": w}
+        held = [()]
+        bot.input.hold.side_effect = lambda ks: held.__setitem__(0, tuple(ks))
+        sd.my_pos = lambda fresh=False: (0.0, 100.0)  # CLI 자리는 늦게 바뀐다 — 12-09 21:10 이것만 봐서 세 번 다 못 쟀다
 
-        def hold(ks):
-            if "w" in ks and step["w"]:
-                pos[0] = (pos[0][0] + step["w"][0] * 2.7, pos[0][1] + step["w"][1] * 2.7)
-        bot.input.hold.side_effect = hold
-        sd.my_pos = lambda fresh=False: pos[0]
+        def sleep(sec):
+            """W 를 누르고 있으면 5.5칸/초로 가고, 그때마다 패킷 내 자리가 온다."""
+            if "w" in held[0] and step["w"]:
+                pos[0] = (pos[0][0] + step["w"][0] * 5.5 * sec, pos[0][1] + step["w"][1] * 5.5 * sec)
+                m._spear("spear.move_update", {"actor": ME, "x": pos[0][0], "y": pos[0][1]})
+        self.sleep = sleep
         self.mode = mock.patch.object(sp, "camera_mode", return_value=mode)
         return m, bot, sd, step
 
     def run_aim(self, sd):
         from unittest import mock
-        with self.mode, mock.patch("mabi.tasks.spear.time.sleep"):
+        with self.mode, mock.patch("mabi.tasks.spear.time.sleep", self.sleep):
             sd.run()
 
     def test_aim_sets_keys_from_w(self):
