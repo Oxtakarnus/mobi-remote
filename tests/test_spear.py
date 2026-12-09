@@ -263,7 +263,7 @@ class KeysTest(unittest.TestCase):
         st.take.return_value = job
         with (mock.patch.object(SpearDodge, "st", st), mock.patch.object(SpearDodge, "ok", return_value=ok),
               mock.patch.object(SpearDodge, "scene_due", return_value=False),
-              mock.patch.object(SpearDodge, "camera_due", return_value=False),
+              mock.patch.object(SpearDodge, "aim_due", return_value=False),
               mock.patch("mabi.tasks.spear.time.sleep")):
             sd.run()
         self.assertEqual(bot.key.call_count, 0)
@@ -297,39 +297,150 @@ class KeysTest(unittest.TestCase):
         self.assertEqual(bot.click_xy.call_count, 1)
         self.assertFalse(sd.quest_due())
         m.apply("actor.dead", {"actor": 77, "dead": True})
-        self.assertTrue(sd.quest_due() and sd.camera_due())
+        self.assertTrue(sd.quest_due())
         with mock.patch("mabi.tasks.spear.time.sleep"):
             sd.run()
-        self.assertEqual((bot.click_xy.call_count, bot.key.call_count), (2, 0))  # 추적 칸 먼저, 카메라는 다음 차례
+        self.assertEqual((bot.click_xy.call_count, bot.key.call_count), (2, 0))  # 카메라는 돌리지 않는다
         self.assertFalse(sd.quest_due())
 
-    def test_camera_when_fang_dies(self):
-        """비틀린 송곳니가 쓰러지면 (보스방으로 걸어감) 카메라를 한 번 더 맞춘다 — 혼자하기도 (사용자 11-03).
-        모닥불만으로는 안 맞춘다 (아직 싸우는 중일 수 있다). 사라짐은 멀어져도 와서 쓰러짐만 본다."""
+    def aim_bot(self, name="흩어진 물길 (어비스 시즌2 3구역 매우 어려움2)", w=(1.0, 0.0), mode="manual"):
+        """방향 재기 시험 판 — W 를 누르면 맵 방향 w 로 2.7칸 가는 가짜 캐릭터. 돌려줌: (m, bot, sd, pos)."""
         from unittest import mock
+        from mabi.tasks import spear as sp
         m = PacketMonitor(None)
         m.state.me = ME
-        m.apply("channel.entering", {"channel": 1, "channel_type": "InstanceAbyssDungeon",
-                                     "channel_name": "흩어진 물길 (어비스 시즌2 3구역 매우 어려움2 솔로)"})
+        m.apply("channel.entering", {"channel": 1, "channel_type": "InstanceAbyssDungeon", "channel_name": name})
         bot = mock.MagicMock(packets=m)
+        bot.cfg = {"game": {"camera_key": "end"}}
         sd = SpearDodge(bot)
-        m._spear("spear.monster", {"actor": 77, "x": 0.0, "y": 0.0, "kind": FANG_KIND})
-        m._spear("spear.monster", {"actor": 78, "x": 0.0, "y": 0.0, "kind": 6})
+        sd._with_focus = lambda fn: fn()
+        pos = [(0.0, 100.0)]
+        step = {"w": w}
+
+        def hold(ks):
+            if "w" in ks and step["w"]:
+                pos[0] = (pos[0][0] + step["w"][0] * 2.7, pos[0][1] + step["w"][1] * 2.7)
+        bot.input.hold.side_effect = hold
+        sd.my_pos = lambda fresh=False: pos[0]
+        self.mode = mock.patch.object(sp, "camera_mode", return_value=mode)
+        return m, bot, sd, step
+
+    def run_aim(self, sd):
+        from unittest import mock
+        with self.mode, mock.patch("mabi.tasks.spear.time.sleep"):
+            sd.run()
+
+    def test_aim_sets_keys_from_w(self):
+        """카메라를 돌려 맞추지 않고 W 를 잠깐 눌러 실제 간 쪽을 W, 그 오른쪽 90° 를 D 로 (사용자 12-09 — 보스방 맞춤이
+        캐릭터가 보던 쪽으로 굳어 틱택토 이동이 135~171° 틀어졌다). 재고 나면 추적 칸을 눌러 목표 진행으로."""
+        from mabi.tasks import spear as sp
+        m, bot, sd, step = self.aim_bot(w=(1.0, 0.0))  # W 가 +X 로 감 (기본값보다 -90°)
+        m.state.entered_at -= sp.CAMERA_LATE + 1
+        self.assertTrue(sd.aim_due() and sd.wanted())
+        self.run_aim(sd)
+        self.assertEqual(bot.key.call_count, 0)        # 이미 수동 — 카메라 키 안 누름
+        self.assertEqual(bot.click_xy.call_count, 1)   # 나침반 자동 이동이 끊겼으니 추적 칸
+        self.assertFalse(sd.aim_due())                 # 한 맵에 한 번
+        self.assertEqual(sd.keys_toward(5, 0), ["w"])
+        self.assertEqual(sd.keys_toward(0, -5), ["d"])  # D = W 에서 시계 방향 90°
+        self.assertEqual(sd.keys_toward(0, 5), ["a"])
+        self.assertEqual(SpearDodge(bot).keys_toward(5, 0), ["w"])  # 판 진행을 다시 불러도 이 맵에서 잰 값
+
+    def test_aim_auto_camera_to_manual_only(self):
+        """자동 카메라면 카메라 키를 한 번 눌러 수동으로만 (사용자 12-09) — 혼자하기·함께하기 똑같이."""
+        from mabi.tasks import spear as sp
+        for name in ("흩어진 물길 (어비스 시즌2 3구역 매우 어려움2)", "흩어진 물길 (어비스 시즌2 3구역 매우 어려움2 솔로)"):
+            m, bot, sd, _ = self.aim_bot(name=name, mode="auto")
+            m.state.entered_at -= sp.CAMERA_LATE + 1
+            self.run_aim(sd)
+            self.assertEqual([c.args for c in bot.key.call_args_list], [("end",)], name)
+            self.assertFalse(sd.aim_due(), name)
+
+    def test_aim_after_moving_or_late(self):
+        """들어와 내 캐릭터가 움직이기 시작한 뒤 잰다 — 맵 진입 패킷은 로딩 화면이 걷히기 전에 온다 (11-19).
+        움직임을 못 봐도 CAMERA_LATE 뒤엔 잰다. 새 맵이면 다시."""
+        from mabi.tasks import spear as sp
+        m, bot, sd, _ = self.aim_bot()
+        m.state.entered_at -= 3
+        self.assertFalse(sd.aim_due())
+        m._spear("spear.move_location", {"actor": ME, "x": 0.0, "y": 100.0})
+        self.assertFalse(sd.aim_due())
+        m._spear("spear.move_update", {"actor": ME, "x": 0.5, "y": 100.2})   # 제자리 흔들림
+        self.assertFalse(sd.aim_due())
+        m._spear("spear.move_update", {"actor": ME, "x": 0.0, "y": 103.0})   # 걷기 시작
+        self.assertTrue(sd.aim_due())
+        self.run_aim(sd)
+        self.assertFalse(sd.aim_due())
+        m.apply("channel.leaving", {})
+        m.apply("channel.entering", {"channel": 1, "channel_type": "InstanceAbyssDungeon",
+                                     "channel_name": "흩어진 물길 (어비스 시즌2 3구역 매우 어려움2)"})
+        m.state.entered_at -= 3
+        self.assertFalse(sd.aim_due())      # 새 맵 — 움직임을 다시 본다
+        self.assertIsNone(m.spear.calib)    # 잰 값도 맵마다 새로
+        m.state.entered_at -= sp.CAMERA_LATE
+        self.assertTrue(sd.aim_due())
+
+    def test_aim_again_after_revive_and_boss_scene(self):
+        """쓰러졌다 일어나면 (시점이 뒤틀릴 수 있다 — 사용자) AIM_REVIVE 뒤 다시, 보스 등장 연출이 끝나면 한 번 더."""
+        from mabi.tasks import spear as sp
+        m, bot, sd, step = self.aim_bot(w=(0.0, 1.0))
+        m.state.entered_at -= sp.CAMERA_LATE + 1
+        self.run_aim(sd)
+        self.assertFalse(sd.aim_due())
+        m.spear.aim_at -= 60                    # 재고 한참 싸우다
+        m.state.dead = True
+        self.assertFalse(sd.aim_due())          # 쓰러져 있는 동안은 안 잰다
+        m.state.dead = False
+        m.spear.aim_dead -= sp.AIM_REVIVE + 1   # 일어나고 조금 뒤
+        self.assertTrue(sd.aim_due())
+        step["w"] = (-1.0, 0.0)                 # 일어나 보니 시점이 돌아 있음
+        self.run_aim(sd)
+        self.assertEqual(sd.keys_toward(-5, 0), ["w"])
+        self.assertFalse(sd.aim_due())
         m.apply("abyss.campfire", {})
-        self.assertFalse(sd.camera_due())
-        m._spear("spear.gone", {"actor": 77})
-        m.apply("actor.dead", {"actor": 78, "dead": True})
-        self.assertFalse(sd.camera_due())
-        m.apply("actor.dead", {"actor": 77, "dead": True})
-        self.assertTrue(sd.camera_due())
-        bot.cfg = {"game": {"camera_key": "c"}}  # 옵션에서 바꾼 카메라 키
-        with mock.patch("mabi.tasks.spear.time.sleep") as sleep:
-            sd.set_camera()
-        self.assertEqual([c.args for c in bot.key.call_args_list], [("c",), ("c",)])
-        self.assertAlmostEqual(sum(c.args[0] for c in sleep.call_args_list), 6.0)  # 보스방 갈 땐 6초 (사용자 11-04)
+        m.apply("cutscene.play", {})
+        self.assertFalse(sd.aim_due())          # 연출 중엔 안 잰다
+        m.apply("cutscene.end", {})
+        self.assertTrue(sd.aim_due())           # 보스 등장 연출 뒤 한 번
+        self.run_aim(sd)
+        self.assertFalse(sd.aim_due())
+        self.assertEqual(bot.key.call_count, 0)
+
+    def test_aim_boss_retry_when_blocked(self):
+        """보스방에서 재다 막혔으면 (이미 맵 진입 때 잰 값이 있어도) 다시 잰다."""
+        from mabi.tasks import spear as sp
+        m, bot, sd, step = self.aim_bot(w=(0.0, 1.0))
+        m.state.entered_at -= sp.CAMERA_LATE + 1
+        self.run_aim(sd)
+        m.apply("abyss.campfire", {})
         m.apply("cutscene.play", {})
         m.apply("cutscene.end", {})
-        self.assertFalse(sd.camera_due())  # 한 맵에 한 번
+        step["w"] = None                         # 보스방에서 막힘
+        self.run_aim(sd)
+        self.assertFalse(sd.aim_due())           # 바로는 아니고
+        m.spear.aim_fail_at -= sp.AIM_RETRY + 1
+        self.assertTrue(sd.aim_due())            # 조금 뒤 다시
+        step["w"] = (1.0, 0.0)
+        self.run_aim(sd)
+        self.assertFalse(sd.aim_due())
+        self.assertEqual(sd.keys_toward(5, 0), ["w"])
+
+    def test_aim_retry_when_blocked(self):
+        """W 로 거의 못 갔으면 (막힘·밀림) 그 값은 버리고 AIM_RETRY 뒤 다시, AIM_TRIES 번 연달아 못 재면 그만 (앞 값 그대로).
+        못 재도 추적 칸은 누른다 (W 를 눌렀으니 나침반이 끊겼다)."""
+        from mabi.tasks import spear as sp
+        m, bot, sd, step = self.aim_bot(w=None)
+        m.state.entered_at -= sp.CAMERA_LATE + 1
+        for i in range(sp.AIM_TRIES):
+            self.assertTrue(sd.aim_due(), i)
+            self.run_aim(sd)
+            if i < sp.AIM_TRIES - 1:
+                self.assertFalse(sd.aim_due())   # 바로는 안 다시
+                m.spear.aim_fail_at -= sp.AIM_RETRY + 1
+        self.assertFalse(sd.aim_due())           # 그만둠
+        self.assertIsNone(m.spear.calib)
+        self.assertEqual(sd.calib, sp.CALIB)     # 기본값으로 움직인다
+        self.assertEqual(bot.click_xy.call_count, sp.AIM_TRIES)
 
     def test_camera_mode_icon(self):
         """오른쪽 위 카메라 아이콘 — 손가락 얹은 카메라는 수동, 카메라만은 자동, 없으면 모름 (사용자 11-19)."""
@@ -347,108 +458,6 @@ class KeysTest(unittest.TestCase):
             frame[28:58, 1578:1622] = cv2.imread(str(root / f"camera_{mode}.png"))
             self.assertEqual(camera_mode(bot, frame), mode)
         self.assertIsNone(camera_mode(bot, np.full((1080, 1920, 3), 40, np.uint8)))
-
-    def test_auto_camera_set_manual_first(self):
-        """자동 카메라로 들어오면 맞추기 전에 한 번 눌러 수동으로 — 안 그러면 수동 → 자동으로 반대로 돈다 (11-19 16:45).
-        혼자하기는 들어올 때 수동인지만 보고 맞추지는 않는다."""
-        from unittest import mock
-        from mabi.tasks import spear as sp
-        for name, presses in (("흩어진 물길 (어비스 시즌2 3구역 매우 어려움2)", 3),
-                              ("흩어진 물길 (어비스 시즌2 3구역 매우 어려움2 솔로)", 1)):
-            m = PacketMonitor(None)
-            m.state.me = ME
-            m.apply("channel.entering", {"channel": 1, "channel_type": "InstanceAbyssDungeon", "channel_name": name})
-            bot = mock.MagicMock(packets=m)
-            bot.cfg = {"game": {"camera_key": "end"}}
-            sd = SpearDodge(bot)
-            m.state.entered_at -= sp.CAMERA_LATE + 1
-            self.assertTrue(sd.camera_due(), name)
-            with mock.patch.object(sp, "camera_mode", side_effect=["auto", "manual"]),                     mock.patch("mabi.tasks.spear.time.sleep"):
-                sd.set_camera()
-            self.assertEqual(bot.key.call_count, presses, name)
-            self.assertFalse(sd.camera_due(), name)
-            with mock.patch.object(sp, "camera_mode", return_value="manual"), mock.patch("mabi.tasks.spear.time.sleep"):
-                m.apply("channel.leaving", {})
-                m.apply("channel.entering", {"channel": 1, "channel_type": "InstanceAbyssDungeon", "channel_name": name})
-                m.state.entered_at -= sp.CAMERA_LATE + 1
-                bot.key.reset_mock()
-                sd.set_camera()
-            self.assertEqual(bot.key.call_count, presses - 1, name)  # 이미 수동이면 바로 맞춤
-
-    def test_camera_second_press_after_scene(self):
-        """맞추는 중에 보스 등장 연출이 시작되면 두 번째 Z 는 연출이 끝난 뒤 (11-04 14:34 자동 카메라로 남음)."""
-        from unittest import mock
-        m = PacketMonitor(None)
-        m.state.me = ME
-        m.apply("channel.entering", {"channel": 1, "channel_type": "InstanceAbyssDungeon",
-                                     "channel_name": "흩어진 물길 (어비스 시즌2 3구역 매우 어려움2 솔로)"})
-        m.apply("abyss.campfire", {})
-        m.apply("cutscene.play", {})
-        m.apply("cutscene.end", {})
-        bot = mock.MagicMock(packets=m)
-        sd = SpearDodge(bot)
-        n = []
-
-        def sleep(sec):
-            n.append(sec)
-            if len(n) == 20:  # 2초 뒤 보스방에 들어가 연출 시작
-                m.apply("cutscene.play", {})
-        with mock.patch("mabi.tasks.spear.time.sleep", sleep):
-            sd.set_camera()
-        self.assertEqual(bot.key.call_count, 1)
-        self.assertFalse(sd.camera_due())  # 연출 중엔 안 누른다
-        m.apply("cutscene.end", {})
-        self.assertTrue(sd.camera_due())
-        sd.set_camera()
-        self.assertEqual(bot.key.call_count, 2)
-        self.assertFalse(sd.camera_due())
-
-    def test_party_entry_camera_after_moving(self):
-        """함께하기 들어올 때 카메라는 내 캐릭터가 움직이기 시작한 뒤 — 맵 진입 패킷 2초 뒤로는 아직 로딩 화면일 때가 있었다
-        (사용자 11-19). 움직임을 못 봐도 CAMERA_LATE 뒤엔 맞춘다."""
-        from unittest import mock
-        from mabi.tasks import spear as sp
-        m = PacketMonitor(None)
-        m.state.me = ME
-        m.apply("channel.entering", {"channel": 1, "channel_type": "InstanceAbyssDungeon",
-                                     "channel_name": "흩어진 물길 (어비스 시즌2 3구역 매우 어려움2)"})
-        bot = mock.MagicMock(packets=m)
-        sd = SpearDodge(bot)
-        m.state.entered_at -= 3  # 들어오고 3초
-        self.assertFalse(sd.camera_due())  # 아직 안 움직임
-        m._spear("spear.move_location", {"actor": ME, "x": 0.0, "y": 100.0})  # 처음 받은 자리
-        self.assertFalse(sd.camera_due())
-        m._spear("spear.move_update", {"actor": ME, "x": 0.5, "y": 100.2})   # 제자리 흔들림
-        self.assertFalse(sd.camera_due())
-        m._spear("spear.move_update", {"actor": ME, "x": 0.0, "y": 103.0})   # 걷기 시작
-        self.assertTrue(sd.camera_due())
-        with mock.patch("mabi.tasks.spear.time.sleep"):
-            sd.set_camera()
-        self.assertFalse(sd.camera_due())
-        m.apply("channel.leaving", {})
-        m.apply("channel.entering", {"channel": 1, "channel_type": "InstanceAbyssDungeon",
-                                     "channel_name": "흩어진 물길 (어비스 시즌2 3구역 매우 어려움2)"})
-        m.state.entered_at -= 3
-        self.assertFalse(sd.camera_due())  # 새 맵 — 움직임을 다시 본다
-        m.state.entered_at -= sp.CAMERA_LATE
-        self.assertTrue(sd.camera_due())   # 못 봐도 늦게는 맞춘다
-
-    def test_camera_once_per_map_across_calls(self):
-        """판 진행을 다시 불러 SpearDodge 가 새로 생겨도 같은 맵에서 카메라를 또 돌리지 않는다 (11-03 19:26)."""
-        from unittest import mock
-        m = PacketMonitor(None)
-        m.state.me = ME
-        m.apply("channel.entering", {"channel": 1, "channel_type": "InstanceAbyssDungeon",
-                                     "channel_name": "흩어진 물길 (어비스 시즌2 3구역 매우 어려움2 솔로)"})
-        m.apply("abyss.campfire", {})
-        m.apply("cutscene.play", {})
-        m.apply("cutscene.end", {})
-        bot = mock.MagicMock(packets=m)
-        sd = SpearDodge(bot)
-        self.assertTrue(sd.camera_due())
-        with mock.patch("mabi.tasks.spear.time.sleep"):
-            sd.set_camera()
-        self.assertFalse(SpearDodge(bot).camera_due())
 
     def scene_bot(self):
         from unittest import mock
@@ -520,9 +529,8 @@ class KeysTest(unittest.TestCase):
         m.state.changed_at["cutscene"] += 1  # 다음 연출 (시계가 거칠어 같은 값이 나올 수 있다)
         self.assertTrue(sd.scene_due())   # 다음 연출은 본다
 
-    def test_camera_after_boss_scene_without_fang(self):
-        """송곳니를 못 봤으면 (판 도중에 켬 등) 보스 등장 연출을 넘긴 뒤 맞춘다."""
-        from unittest import mock
+    def test_scene_after_campfire_once(self):
+        """보스 등장 연출은 모닥불만으로는 안 넘긴다 (아직 싸우는 중). 연출이 오면 넘기고, 넘긴 뒤 다음 연출은 그대로 둔다."""
         m = PacketMonitor(None)
         m.state.me = ME
         m.apply("channel.entering", {"channel": 1, "channel_type": "InstanceAbyssDungeon",
@@ -530,24 +538,16 @@ class KeysTest(unittest.TestCase):
         bot = mock.MagicMock(packets=m)
         bot.skip_button.return_value = ("scene", "hit")
         sd = SpearDodge(bot)
-        self.assertFalse(sd.camera_due())  # 혼자하기는 들어올 때 맞추지 않는다
         m.apply("abyss.campfire", {})
-        self.assertFalse(sd.camera_due() or sd.scene_due())  # 모닥불만 — 아직 싸우는 중
+        self.assertFalse(sd.scene_due())
         m.apply("cutscene.play", {})
-        self.assertFalse(sd.camera_due())  # 연출 중엔 맞추지 않고
-        self.assertTrue(sd.scene_due())    # 넘긴다
+        self.assertTrue(sd.scene_due())
         sd.skip_scene()
         bot.click.assert_called_once_with("hit")
         self.assertFalse(sd.scene_due())   # 한 맵에 한 번
         m.apply("cutscene.end", {})
         m.apply("cutscene.play", {})
         self.assertFalse(sd.scene_due())   # 넘긴 뒤 다음 연출은 그대로 둔다
-        m.apply("cutscene.end", {})
-        self.assertTrue(sd.camera_due())
-        with mock.patch("mabi.tasks.spear.time.sleep"):
-            sd.set_camera()
-        self.assertEqual([c.args for c in bot.key.call_args_list], [("end",), ("end",)])
-        self.assertFalse(sd.camera_due())  # 한 맵에 한 번
 
     def test_wanted_only_when_active(self):
         m = PacketMonitor(None)
@@ -729,7 +729,7 @@ class RiftTest(unittest.TestCase):
 
         sd.go, sd.hold = go, hold
         with (mock.patch.object(SpearDodge, "ok", return_value=True), mock.patch.object(time, "sleep", sleep),
-              mock.patch.object(SpearDodge, "camera_due", return_value=False),
+              mock.patch.object(SpearDodge, "aim_due", return_value=False),
               mock.patch.object(SpearDodge, "scene_due", return_value=False)):
             self.wave()
             self.assertTrue(sd.wanted())

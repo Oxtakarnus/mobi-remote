@@ -7,7 +7,8 @@
    밀려나면 다시 들어간다 (사용자). 못 깨면 10초마다 같은 속성을 다시 던지니 계속 지킨다 (상한 HOLD).
    먼저 떠나지 않는다 — 몬스터 길막·후딜 큰 스킬로 늦게 닿을 수 있다 (2026-11-03 사용자).
 3. 깨지면 투창병 근처로 돌아간다 (사용자: 돌아가는 건 파훼했을 때). 돌아오면 Space 로 바로 전투로 (사용자 11-19 — 아무 것도 안 하는 상태의 Space 는 지금 '목표' 진행).
-W·D 가 맵에서 어느 쪽인지는 맵이 정한다 — 카메라를 캐릭터 뒤로 맞추면 W = +Y, D = +X (CALIB, 11-02 실측).
+W·D 가 맵에서 어느 쪽인지는 W 를 잠깐 눌러 실제로 간 방향으로 잰다 (SpearDodge.aim — 맵 진입·부활·보스 등장 연출 뒤).
+카메라를 돌려 맞추지 않는다 — 자동 카메라일 때만 수동으로 바꾼다.
 키를 떼도 위치 읽기가 늦어 약 1.5칸 더 가므로 지금 속도 × LAG 만큼 앞에서 뗀다 (11-02 실측 초당 5.5칸, 수도사 이속 버프 때 ~7.9).
 게임 키만 누른다 — 패킷은 보내지 않는다.
 """
@@ -28,22 +29,23 @@ HOLD = 25.0        # 대상 표시 뒤 이만큼 지나도 못 깨면 포기
 SPEED = 5.5        # 보통 이동 속도 (칸/초). 이동 중엔 실제 속도로
 LAG = 0.22
 GO_LIMIT = 8.0     # 한 번 가는 데 상한 (가장 먼 주술사가 약 24칸)
-# W·D 가 가는 맵 방향 (W, D) — 카메라를 캐릭터 뒤로 맞춘 이 맵에선 W = +Y, D = +X (11-02 실측). 맵이 정하는 값이라 누구나
-# 같아 코드에 두고 업데이트로 함께 보낸다 (사용자 11-24). 전엔 PC 마다 처음 한 번 재서 state/spear_calib.json 에 두고 계속
-# 썼다 — 잘못 잰 값(카메라를 맞추기 전·밀리는 중)이 업데이트 뒤에도 남는다 (11-24 테스터 제보: 투창·격류에서 뺑뺑이).
-# 그 파일은 이제 읽지 않는다
+# W·D 가 가는 맵 방향 (W, D) — 재기 전에 쓰는 값. 카메라를 캐릭터 뒤로 맞췄을 때 W = +Y, D = +X (11-02 실측).
+# 예전엔 이 값에 맞추려고 카메라를 자동으로 몇 초 돌렸다가 수동으로 고정했는데, 그 몇 초 동안 캐릭터가 보는 쪽으로 굳어
+# 보스방 틱택토에서 키 방향이 135~171° 틀어진 채 칸에 못 갔다 (12-09 테스터 제보) → 이제 W 를 눌러 실제 방향을 잰다 (aim)
 CALIB = ((0.0, 1.0), (1.0, 0.0))
-SOLO = "솔로"        # 맵 이름 끝 '(… 솔로)' — 혼자하기
-CAMERA_WAIT = 2.0  # 맵에 들어오고 적어도 이만큼 뒤, 내 캐릭터가 움직이기 시작하면 카메라를 맞춘다
-CAMERA_LATE = 8.0  # 움직임을 못 봐도 들어오고 이만큼 지나면 맞춘다
+CAMERA_WAIT = 2.0  # 맵에 들어오고 적어도 이만큼 뒤, 내 캐릭터가 움직이기 시작하면 방향을 잰다 (조작을 받는다)
+CAMERA_LATE = 8.0  # 움직임을 못 봐도 들어오고 이만큼 지나면 잰다
 CAMERA_MOVED = 1.0  # 맵에 들어와 처음 받은 내 자리에서 이만큼 넘게 가면 움직이기 시작한 것
-CAMERA_AUTO = 4.0  # 자동 카메라로 이만큼 둔 뒤 수동으로 — 2초로는 덜 돌아간 채 고정됐다 (사용자 11-03)
 CAMERA_ICON_MIN = 0.7   # 카메라 아이콘 그림 점수가 이보다 낮으면 모름 (HUD 가 없을 때 등)
 CAMERA_ICON_GAP = 0.15  # 수동·자동 두 그림 점수가 이만큼은 벌어져야 한쪽으로 본다 (서로 다른 쪽엔 0.5 안팎)
 CAMERA_SWITCH = 0.5     # 자동 → 수동으로 바꾸고 아이콘을 다시 보기까지
+AIM_PRESS = 0.5    # 방향 잴 때 W 를 누르는 초 (약 2.7칸)
+AIM_SETTLE = 0.45  # 뗀 뒤 자리가 따라오길 기다리는 초 (위치 읽기가 늦다 — LAG 와 같은 까닭)
+AIM_MOVE = 1.2     # 이만큼 넘게 가야 잰 것으로 (막혔거나 밀리는 중이면 다시)
+AIM_RETRY = 3.0    # 못 쟀으면 이만큼 뒤 다시
+AIM_TRIES = 3      # 연달아 이만큼 못 재면 이 맵(이번 부활)에선 그만 — 앞 값 그대로
+AIM_REVIVE = 2.0   # 쓰러졌다 일어나고 이만큼 뒤 다시 잰다
 QUEST_AT = (8, 52)  # '퀘스트 +' 머리 그림 왼쪽 위 → 추적 칸 첫 퀘스트 제목 끝쪽 (제목은 오른쪽 맞춤이라 길이와 상관없이 글자 위)
-CAMP_AUTO = 6.0    # 보스방 갈 때는 더 길게 — 4초로는 덜 돌아간 채 고정될 때가 있었다 (사용자 11-03). 8초는 빠른 캐릭터가
-                   # 그 안에 보스방에 들어가 두 번째 Z 가 보스 등장 연출에 묻혀 자동 카메라로 남았다 (11-04 14:34, 사용자)
 # 보스 등장 연출 넘기기는 tasks/scenes (어비스·레이드 '연출은 항상 스킵' 과 같이 쓴다)
 SCENE_SPOT_AFTER, SCENE_SKIP_XY = scenes.SPOT_AFTER, scenes.SKIP_XY
 # 격류 피하기 (사용자 11-19: 격류가 가운데를 넘었거나 캐릭터 가까이 왔을 때 가까운 균열로 — 일찍 타면 건너편이 아직 격류)
@@ -137,11 +139,8 @@ class _MapScene:
 
 
 class SpearDodge:
-    camera_set = _per_map("camera_set")     # 카메라를 맞췄나
-    camp_camera = _per_map("camp_camera")   # 보스방 갈 때 카메라를 다시 맞췄나
     quest_spear = _per_map("quest_spear")   # 투창 패턴이 끝나 추적 칸을 눌렀나
     quest_fang = _per_map("quest_fang")     # 송곳니가 쓰러져 추적 칸을 눌렀나
-    camera_half = _per_map("camera_half")   # 첫 카메라 키만 누르고 연출이 시작돼 두 번째가 남았나
     scene_tried = _per_map("scene_tried")   # 보스 등장 연출을 넘겨 봤나 (넘기기를 눌렀다)
     scene_seen = _per_map("scene_seen")     # 넘기기 버튼을 찾아본 연출 (그 연출이 시작된 때)
 
@@ -151,19 +150,31 @@ class SpearDodge:
         self.bot = bot
         self.scenes = scenes.SceneSkip(bot, "물결: 보스 등장 연출", boss_only=True, once_per_map=True,
                                        state=_MapScene(self), tag="spear_scene")
-        self.calib = CALIB  # W·D 가 가는 맵 방향
+        self._calib = None  # 시험이 직접 넣는 값 — 없으면 이 맵에서 잰 값(SpearState.calib), 그것도 없으면 CALIB
         self._cli_pos, self._cli_at = None, -1e9  # pos_loose 가 CLI 로 본 내 자리
 
     @property
     def st(self) -> SpearState:
         return self.bot.packets.spear
 
+    @property
+    def calib(self):
+        """W·D 가 가는 맵 방향 — 이 맵에서 잰 값 (판 진행을 다시 불러 SpearDodge 가 새로 생겨도 이어진다)."""
+        if self._calib:
+            return self._calib
+        st = getattr(getattr(self.bot, "packets", None), "spear", None)
+        return (st.calib if isinstance(st, SpearState) else None) or CALIB
+
+    @calib.setter
+    def calib(self, v) -> None:
+        self._calib = v
+
     def wanted(self) -> bool:
         """지금 맡을 일이 있나 — 내가 투창 대상이거나 틱택토 O 담당, 비틀린 송곳니 격류가 나옴."""
         st = getattr(self.bot.packets, "spear", None)
         if not isinstance(st, SpearState) or not st.active:
             return False
-        if self.camera_due() or self.scene_due() or self.quest_due():
+        if self.aim_due() or self.scene_due() or self.quest_due():
             return True
         if st.ttt.due() or st.wave_due():
             return True
@@ -171,25 +182,26 @@ class SpearDodge:
             return False
         return st.due()
 
-    def camera_due(self) -> bool:
-        """함께하기는 카메라가 캐릭터 반대쪽을 보고 시작한다 (혼자하기는 캐릭터가 보는 쪽 — 2026-11-03 사용자).
-        W·D 방향이 혼자하기와 달라지므로 맵에 들어와 로딩이 끝나면 한 번 맞춘다.
-        보스방에 들어가면 한 번 더 — 첫 방에서 쓰러졌다 일어나면 시점이 뒤틀릴 수 있다 (사용자, 두 모드 다).
-        모닥불만 봐서는 아직 보스방 앞 몬스터와 싸우는 중일 수 있어 (11-03 사용자) 비틀린 송곳니가 쓰러질 때 맞춘다
-        — 그 순간 모닥불이 나오고 보스방으로 17~20초 걸어간다 (party2 10판). 그걸 못 봤으면 보스 등장 연출이 끝난 뒤에."""
-        s = self.bot.packets.state
-        if not s.entered_at or s.loading or s.dead:
+    def aim_due(self) -> bool:
+        """W 를 눌러 이동 방향을 잴 때 — 이 맵에서 아직 안 쟀거나, 쓰러졌다 일어났거나 (시점이 뒤틀릴 수 있다 — 사용자),
+        보스 등장 연출이 끝난 뒤 한 번 (보스방 틱택토가 이 값을 쓴다). 연출·로딩·쓰러짐 중엔 안 잰다.
+        맵 진입 패킷은 로딩 화면이 걷히기 전에 와서 바로 누르면 키를 못 받을 때가 있었다 (11-19) — 내 캐릭터가
+        움직이기 시작한 뒤(= 조작을 받는다), 못 봐도 CAMERA_LATE 뒤에."""
+        s, st = self.bot.packets.state, self.st
+        if not s.entered_at or s.loading or s.cutscene:
             return False
-        if self.camera_half == s.entered_at:
-            return not s.cutscene
-        if self.camp_camera != s.entered_at and (self.st.fang_down or s.boss_scene):
-            return not s.cutscene
-        if self.camera_set == s.entered_at:  # 혼자하기도 들어올 때 수동 카메라인지는 본다 (set_camera)
+        now = time.monotonic()
+        if s.dead:
+            st.aim_dead = now
             return False
-        # 맵 진입 패킷은 로딩 화면이 걷히기 전에 와서, 2초 뒤에 눌러도 첫 키를 게임이 못 받을 때가 있었다 → 첫 키만 먹고
-        # 자동 카메라로 남음 (사용자 11-19). 내 캐릭터가 움직이기 시작한 뒤 (= 조작을 받는다) 누른다
-        since = time.monotonic() - s.entered_at
-        return since > CAMERA_WAIT and (self.moved_since_entry() or since > CAMERA_LATE)
+        if st.aim_fails and now - st.aim_fail_at < AIM_RETRY:
+            return False
+        if not st.aim_at:
+            since = now - s.entered_at
+            return since > CAMERA_WAIT and (self.moved_since_entry() or since > CAMERA_LATE)
+        if st.aim_dead > st.aim_at:
+            return now - st.aim_dead > AIM_REVIVE
+        return bool(s.boss_scene) and not st.aim_boss
 
     def moved_since_entry(self) -> bool:
         """맵에 들어와 내 캐릭터가 움직이기 시작했나 — 패킷 내 이동으로, 들어와 처음 받은 자리에서 CAMERA_MOVED 넘게."""
@@ -203,39 +215,42 @@ class SpearDodge:
             return False
         return abs(p[0] - start[1]) + abs(p[1] - start[2]) > CAMERA_MOVED
 
-    def set_camera(self) -> None:
-        """카메라 토글(자동 카메라) → 몇 초 뒤 캐릭터 뒤로 돌아오면 한 번 더(수동 카메라)로 고정 (사용자).
-        키는 옵션의 수동 / 자동 카메라 토글 키 (게임 기본 End, 보조 Z)."""
-        s = self.bot.packets.state
-        key = keys.of(self.bot, "camera")
-        if self.camera_half == s.entered_at:
-            self.camera_half = 0.0
-            self.bot.log.info(f"카메라: 연출이 끝나 남은 {key.upper()} 를 눌러 고정")
-            self.bot.key(key)
-            return
-        camp = bool(self.st.fang_down or s.boss_scene)
-        self.camera_set = s.entered_at  # 모닥불 뒤에 처음 맞춰도 맵 진입 때 것은 다시 하지 않는다
-        if camp:
-            self.camp_camera = s.entered_at
-        self.manual_camera(key)
-        if not camp and SOLO in (s.channel_name or ""):
-            return  # 혼자하기는 카메라가 캐릭터가 보는 쪽으로 시작한다 — 수동인지만 본다
-        what, wait = ("보스방", CAMP_AUTO) if camp else ("함께하기", CAMERA_AUTO)
-        self.bot.log.info(f"{what}: 카메라를 캐릭터 뒤로 맞춤 ({key.upper()} → {wait:.0f}초 → {key.upper()})")
-        self.bot.key(key)
-        for _ in range(round(wait / 0.1)):
-            if s.cutscene or s.loading:
-                # 연출·로딩 중에 누른 키는 게임이 받지 않는다 — 두 번째 카메라 키는 연출이 끝난 뒤 (camera_due)
-                self.camera_half = s.entered_at
-                self.bot.log.info(f"카메라: 맞추는 중 연출이 시작됨 → 두 번째 {key.upper()} 는 연출 뒤에")
-                return
-            time.sleep(0.1)
-        self.bot.key(key)
+    def aim(self) -> None:
+        """자동 카메라면 수동으로 바꾸고 (카메라를 돌려 맞추지는 않는다), W 를 AIM_PRESS 초 눌러 실제로 간 쪽을 W 로,
+        그 오른쪽 90° 를 D 로 둔다. 이동 키를 누르면 나침반 자동 이동(목표 진행)이 끊기므로 재고 나면 바로 퀘스트 추적 칸을
+        눌러 목표 진행으로 돌아간다 (사용자 12-09). 못 쟀으면 (막힘·밀림) AIM_RETRY 뒤 다시, AIM_TRIES 번 연달아 못 재면 그만."""
+        st, s, bot = self.st, self.bot.packets.state, self.bot
+        self.manual_camera(keys.of(bot, "camera"))
+        p0 = self.my_pos(fresh=True)
+        bot.input.hold(("w",))
+        time.sleep(AIM_PRESS)
+        bot.input.hold(())
+        time.sleep(AIM_SETTLE)
+        p1 = self.my_pos(fresh=True)
+        now = time.monotonic()
+        moved = math.dist(p0, p1) if p0 and p1 else 0.0
+        if moved < AIM_MOVE:
+            st.aim_fails += 1
+            st.aim_fail_at = now
+            give_up = st.aim_fails >= AIM_TRIES
+            if give_up:
+                st.aim_at, st.aim_fails = now, 0
+                st.aim_boss = now if s.boss_scene else st.aim_boss
+            bot.log.warning(f"방향 재기: W 로 {moved:.1f}칸밖에 못 감 (막힘·밀림) — "
+                            + ("그만두고 앞 값 그대로" if give_up else f"{AIM_RETRY:.0f}초 뒤 다시"))
+        else:
+            ux, uy = (p1[0] - p0[0]) / moved, (p1[1] - p0[1]) / moved
+            st.calib = ((ux, uy), (uy, -ux))  # D = W 에서 시계 방향 90°
+            st.aim_at, st.aim_fails = now, 0
+            st.aim_boss = now if s.boss_scene else st.aim_boss  # 못 쟀으면 보스방에서도 다시 잰다
+            off = (math.degrees(math.atan2(uy, ux) - math.atan2(CALIB[0][1], CALIB[0][0])) + 180) % 360 - 180
+            bot.log.info(f"방향 재기: W = ({ux:+.2f}, {uy:+.2f}) · 카메라를 캐릭터 뒤로 맞췄을 때보다 {off:+.0f}° · "
+                         f"{moved:.1f}칸")
+        self.resume("방향 재기")
 
     def manual_camera(self, key: str) -> None:
-        """카메라 맞춤(키 → 자동 → 몇 초 → 키 → 수동)은 수동 카메라에서 시작해야 맞는다. 자동 카메라로 둔 캐릭터는
-        거꾸로 수동 → 자동이 되어 시점이 반대로 돌았다 (11-19 16:45). 그래서 맞추기 전에 오른쪽 위 아이콘을 보고
-        자동이면 키를 한 번 눌러 수동으로 해 둔다 (사용자 11-19). 아이콘을 모르면 그대로 둔다."""
+        """자동 카메라는 캐릭터가 돌 때마다 같이 돌아 잰 방향이 무너진다 — 오른쪽 위 아이콘이 자동이면 카메라 키(옵션의
+        수동 / 자동 카메라 토글, 게임 기본 End)를 한 번 눌러 수동으로 해 둔다 (사용자 11-19·12-09). 아이콘을 모르면 그대로 둔다."""
         if camera_mode(self.bot) != "auto":
             return
         self.bot.log.info(f"카메라: 자동 카메라라 {key.upper()} 를 눌러 수동으로 바꿈")
@@ -258,11 +273,11 @@ class SpearDodge:
         if self.scene_due():
             self._with_focus(self.skip_scene)
             return
-        if self.quest_due():  # 카메라 맞춤보다 먼저 — 보스방으로 걷기 시작해야 자동 카메라가 캐릭터 뒤로 돈다
-            self.resume("투창 패턴 끝" if self.quest_spear != self.bot.packets.state.entered_at else "송곳니 쓰러짐")
+        if self.aim_due():  # 패턴 이동보다 먼저 — 그 이동이 이 값을 쓴다. 재고 나면 추적 칸까지 누른다 (aim)
+            self._with_focus(self.aim)
             return
-        if self.camera_due():
-            self.set_camera()  # Z 만 누른다 — 뒤에서도 창에 직접 보내지므로 게임을 앞으로 가져오지 않는다 (사용자 11-03)
+        if self.quest_due():
+            self.resume("투창 패턴 끝" if self.quest_spear != self.bot.packets.state.entered_at else "송곳니 쓰러짐")
             return
         if st.wave_due():
             w = st.take_wave()

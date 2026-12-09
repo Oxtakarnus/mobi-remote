@@ -96,6 +96,13 @@ class SpearState:
             self.wave: dict | None = None      # 지금 격류 {'id', 'x', 'y', 'dir', 'at', 'path'}
             self.wave_taken = 0.0              # 봇이 맡은 격류 (그 격류가 나온 때)
             self.warped_at = 0.0               # 내가 균열로 넘어간 때
+            # W 를 눌러 잰 이동 방향 (tasks/spear SpearDodge.aim) — 카메라가 어디를 보든 키가 실제로 가는 쪽
+            self.calib: tuple | None = None    # ((W 가 가는 맵 방향), (D 가 가는 맵 방향)), 못 쟀으면 None
+            self.aim_at = 0.0                  # 잰 때 (실패해 그만둔 때도)
+            self.aim_dead = 0.0                # 마지막으로 쓰러져 있던 때 — 그 뒤 일어나면 다시 잰다
+            self.aim_boss = 0.0                # 보스 등장 연출 뒤에 잰 때
+            self.aim_fails = 0                 # 연달아 못 잰 횟수
+            self.aim_fail_at = 0.0
 
     @property
     def finished(self) -> bool:
