@@ -65,10 +65,10 @@ def daily_achieved(bot: Bot, label: str) -> bool | None:
 
 
 def guide_tab(bot: Bot, weekly: bool = False) -> None:
-    """(가이드가 열린 채로) '일일 콘텐츠' · '주간 콘텐츠' 탭을 누른다. 가이드는 마지막에 본 탭으로 열리는데, 주간 콘텐츠 탭에도
-    같은 제목의 카드(검은 구멍)가 있어 일일 것을 다 한 날에도 주간 카드의 바로 가기를 눌렀다 (2026-11-02)."""
-    name = "주간 콘텐츠" if weekly else "일일 콘텐츠"
-    hit = ui_text.find(bot, gd.text("guide_weekly_tab" if weekly else "guide_daily_tab"), gd.region("guide_tabs"), exact=False)
+    """(가이드가 열린 채로) 맨 위 '일일' · '주간' 탭을 누른다. 가이드는 마지막에 본 탭으로 열린다.
+    2026-12-17 패치로 탭이 '일일 · 주간 · 상시 콘텐츠' 로 바뀌고 제목 옆으로 올라갔다 (그 전엔 '일일 콘텐츠'·'주간 콘텐츠')."""
+    name = "주간" if weekly else "일일"
+    hit = ui_text.find(bot, gd.text("guide_weekly_tab" if weekly else "guide_daily_tab"), gd.region("guide_tabs"))
     if not hit:
         bot.to_main()
         raise NotSeen(f"콘텐츠 가이드의 '{name}' 탭을 찾지 못함 → {bot.snapshot('guide').name}")
@@ -77,6 +77,7 @@ def guide_tab(bot: Bot, weekly: bool = False) -> None:
 
 
 GUIDE_CARD_W = 650   # 콘텐츠 가이드 카드 폭 — 같은 카드의 '바로 가기' 는 제목 아래 이 폭 안
+GUIDE_CARD_H = 260   # 카드 높이 — 아래 줄 카드의 '바로 가기' 를 집지 않게 (카드는 290px 간격으로 놓인다)
 GUIDE_SCROLL = 3     # 가이드 카드 목록을 한 번에 내리는 휠 칸 수
 GUIDE_SCROLLS = 8    # 최대 몇 번 내려가며 볼지 (카드는 2열, 주간 콘텐츠가 다 남으면 3줄)
 CARD_LOOK = 3        # 카드 제목 그림을 기다리는 초 — 탭을 바꾼 직후엔 목록이 그려지는 중이다
@@ -102,8 +103,9 @@ def open_guide_card(bot: Bot, card: str, opened: bool = False, weekly: bool = Fa
         open_guide(bot)
     guide_tab(bot, weekly)
 
-    def go_of(title):  # 같은 카드의 '바로 가기' = 제목보다 아래, 카드 폭 안에 있는 버튼
-        return [b for b in bot.find_all(ui["guide_go"]) if b.y > title.y and 0 <= b.x - title.x < GUIDE_CARD_W]
+    def go_of(title):  # 같은 카드의 '바로 가기' = 제목보다 아래, 카드 폭·높이 안에 있는 버튼 (가까운 것부터)
+        return sorted((b for b in bot.find_all(ui["guide_go"])
+                       if 0 < b.y - title.y < GUIDE_CARD_H and 0 <= b.x - title.x < GUIDE_CARD_W), key=lambda b: b.y)
 
     if text:
         area = gd.region("guide_cards")
@@ -130,10 +132,12 @@ def open_guide_card(bot: Bot, card: str, opened: bool = False, weekly: bool = Fa
     return True
 
 
-# 위쪽 '일일 달성'·'주간 달성' 칸의 글자: 안 끝낸 것은 하얀 글자, 끝낸 것은 회색 글자 + 아이콘 모서리 초록 체크 (사용자).
+# 위쪽 요약 칸('일일'·'주간' 열)의 글자: 안 끝낸 것은 하얀 글자, 끝낸 것은 회색 글자 + 아이콘 모서리 초록 체크 (사용자).
 # 2026-11-09 두 화면에서 잼 — 글자 가운데 밝기(95% 값) 하양 254~255 · 회색 91~106, 글자 왼쪽 초록 화소 끝냄 147~157 · 안 끝냄 0~15
+# 2026-12-17 패치로 칸이 좁아져 (열 간격 200px) 체크를 보는 폭을 줄였다 — 넓으면 옆 열의 체크가 들어온다
 GOAL_WHITE = 180
 GOAL_CHECK = 60
+GOAL_ICON_W = 90     # 글자 가운데에서 왼쪽으로 이만큼 = 아이콘과 그 오른쪽 아래 체크
 
 
 class Goal(NamedTuple):
@@ -153,7 +157,7 @@ def guide_goal(bot: Bot, name: str, weekly: bool = False) -> Goal | None:
     frame = bot.frame()
     white = np.percentile(frame[y - 10:y + 10, x - 30:x + 30].mean(axis=2), 95) >= GOAL_WHITE
     # 글자 왼쪽 = 아이콘과 그 오른쪽 아래 체크
-    check = int(green(frame[y - 5:y + 25, max(0, x - 140):x]).sum()) >= GOAL_CHECK
+    check = int(green(frame[y - 5:y + 30, max(0, x - GOAL_ICON_W):x]).sum()) >= GOAL_CHECK
     return Goal(x, y, None if white == check else check)
 
 

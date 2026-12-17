@@ -59,7 +59,7 @@
     "files": ["BaseMMPlayerPrefs.txt", "ChangedMMPlayerPrefs.txt"],
     "prefsKey": "CustomKeys",
     "xor": "MMCUSTOMLVKEY",
-    "versions": [102, 103],
+    "versions": [102, 103, 104, 105],
     "actions": {
       "camera": {"id": 1657550870, "name": "ManualAutoCameraToggle", "keys": ["end", "z"]},
       "leave": {"id": 1472759561, "name": "LeaveHere", "keys": ["shift+esc"]},

@@ -4,6 +4,7 @@
 입장하면 종류(몬스터, 보스, 낚시 등)와 상관없이 자동으로 진행되므로 아무것도 조작하지 않는다.
 클리어하면 검은 구멍 밖(필드)으로 나온다. 장소는 패킷의 맵 이름(없으면 CLI get_current_environment)으로 판단한다.
 오늘 끝냈으면 콘텐츠 가이드에서 카드가 사라진다.
+2026-12-17 패치부터 일일 달성이 없고 주간 횟수(8회)만 있다 — 숙제는 그대로 하루 한 번 가고, 주간 횟수를 다 쓰면 완료로 친다.
 
 검은 구멍은 사냥터 안에 30분마다 3개씩 나오고, 다 깨면 30분 동안 못 들어간다.
 그래서 은동전 사냥터에 들어가면 먼저 검은 구멍을 한 번 처리하고 (silver.black_hole_in_field),
@@ -27,9 +28,16 @@ def cleared_today(bot: Bot) -> bool:
     return any(t >= start for t in times or [])
 
 
+def weekly_spent(bot: Bot, c: dict) -> bool:
+    """CLI 성장 가이드: 이번 주 횟수를 다 썼나 (모르면 False)."""
+    return growth_done(bot, GROWTH.get(c["achieved"]), day="Weekly") is True
+
+
 def verify(bot: Bot, cfg: dict) -> bool:
     if cleared_today(bot):
         bot.log.debug("패킷: 오늘 나타난 검은 구멍을 깸 → 완료")
+        return True
+    if weekly_spent(bot, cfg["black_hole"]):
         return True
     return bool(daily_achieved(bot, cfg["black_hole"]["achieved"]))  # 모르면 끝나지 않은 쪽 (확인 필요로 남는다)
 
@@ -95,6 +103,9 @@ def run(bot: Bot, cfg: dict) -> str:
         if known:
             bot.verified = True
             return "완료 (일일 달성 체크)"
+        if known is None and weekly_spent(bot, c):
+            bot.verified = True
+            return "완료 (주간 횟수를 다 씀)"
         bot.step("bh_open", "콘텐츠 가이드 → 오늘 남았나 → 검은 구멍 바로 가기")
         open_guide(bot)
         if known is None and achieved_mark(bot, c["achieved"]):
