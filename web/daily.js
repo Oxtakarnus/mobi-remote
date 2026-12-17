@@ -23,6 +23,7 @@ async function loadDaily() {
   $('#dl-date').textContent = '게임 날짜 ' + dl.st.date + ' (오전 6시에 바뀜)';
   paintDailyTable();
   paintDrillChars();
+  paintMainQuestChars();
   paintFieldBoss();
   paintPick('vg', 'vgChars');
   paintPick('bd', 'bdChars');
@@ -234,6 +235,14 @@ function bindStartQueue(pre, spec, start, first) {
 }
 
 function paintDrillChars() { paintPick('dr', 'drillChars'); }
+
+/* 기타 숙제 — 메인 퀘스트. 드릴과 같은 틀 (only=['mainquest']). 남았는지는 들어가서 게임 퀘스트로 보므로 늘 force */
+function paintMainQuestChars() { paintPick('mq', 'mainQuestChars'); }
+
+function mainQuestSpec() {
+  const chars = pickedSlots('mainQuestChars');
+  return chars.length ? { kind: 'daily', label: '메인 퀘스트', chars: chars, only: ['mainquest'], force: true } : null;
+}
 
 function drillSpec() {
   const chars = pickedSlots('drillChars');
@@ -502,7 +511,7 @@ function weekendAmount(x) {
 
 function dailyAmount(x) {
   if (x.only && x.only.length && x.only.every((t) => t.startsWith('weekend_'))) return weekendAmount(x);
-  if (x.only && x.only.length === 1 && ['drill', 'vanguard', 'board'].includes(x.only[0])) return (x.chars || []).length + '명';
+  if (x.only && x.only.length === 1 && ['drill', 'mainquest', 'vanguard', 'board'].includes(x.only[0])) return (x.chars || []).length + '명';
   if (x.only && x.only.length === 1 && x.only[0] === 'field_boss') {
     return (x.chars || []).length + '명' + (x.fieldBoss ? ' · ' + x.fieldBoss.difficulty : '');
   }
@@ -939,6 +948,8 @@ $('#dl-table').addEventListener('change', (e) => {
 });
 bindPick('dr', 'drillChars');
 bindStartQueue('dr', drillSpec, startHomework);
+bindPick('mq', 'mainQuestChars');
+bindStartQueue('mq', mainQuestSpec, startHomework);
 $('#en-start').addEventListener('click', startEnhance);
 $('#fd-start').addEventListener('click', startFreeDraw);
 ['#fd-type', '#fd-costume', '#fd-part', '#fd-min', '#fd-color', '#fd-limit'].forEach((s) => $(s).addEventListener('change', freeDrawPick));

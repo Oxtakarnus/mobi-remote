@@ -1,6 +1,6 @@
 """태스크 모음. 각 태스크는 run(bot, cfg) -> str 형태이고, 반환값은 실행 요약 문자열이다.
 캐릭터 접속(login)은 run.py 가 캐릭터마다 먼저 실행하므로 여기 목록에는 없다."""
-from . import arbeit, black_hole, board, daily_mission, drill, field_boss, silver, tribute, vanguard, weekday, weekend
+from . import arbeit, black_hole, board, daily_mission, drill, field_boss, mainquest, silver, tribute, vanguard, weekday, weekend
 
 TASKS = {
     "weekday_dungeon": ("요일 던전", weekday.run),
@@ -11,6 +11,7 @@ TASKS = {
     "arbeit": ("아르바이트", arbeit.run),
     # 기타 숙제 — 일일 순서(run.order)에는 없고, 숙제 탭의 '기타 숙제' 에서 이것만 골라 돈다 (only)
     "drill": ("나이트메어 드릴", drill.run),
+    "mainquest": ("메인 퀘스트", mainquest.run),  # 시즌3 스토리 퀘스트를 공개된 끝까지
     # 주간 숙제 — 숙제 탭의 '주간 숙제' 에서 이것만 골라 돈다 (only). 필드 보스는 열린 시간(12·18·20·22시부터 30분)에만 — READY
     "field_boss": ("필드 보스", field_boss.run),
     "vanguard": ("뱅가드 브리치", vanguard.run),
@@ -35,10 +36,11 @@ READY = {
 SEASON: dict = {}
 
 # 숙제 하나의 시간 상한을 따로 정하는 숙제 → 설정 칸 ([칸] task_timeout_min). 없으면 [run] task_timeout_min.
-# 판을 여러 번 도는 숙제만 (주말 어비스 3판은 매칭·쓰러짐이 겹치면 45분을 넘을 수 있다)
+# 오래 걸리는 숙제만 (주말 어비스 3판은 매칭·쓰러짐이 겹치면 45분을 넘을 수 있다)
 TIMEOUT_SECTION = {
     "weekend_abyss": "weekend",
     "weekend_raid": "weekend",
+    "mainquest": "mainquest",  # 처음부터 끝까지 약 2시간
 }
 
 
@@ -79,6 +81,7 @@ VERIFY = {
     "daily_mission": daily_mission.verify,
     "arbeit": arbeit.verify,
     "drill": drill.verify,
+    "mainquest": mainquest.verify,
     "field_boss": field_boss.verify,
     "vanguard": vanguard.verify,
     "board": board.verify,

@@ -46,7 +46,7 @@ mabi/
     ├ days.py                 하루 기록 (게임 날짜별 logs\packets — 오늘 이 신호가 있었나, 필요한 이벤트만)
     └ monitor.py              PacketMonitor 본체 (캡처 스레드, wait·find·saw·mark·today …, 종류별 기억 by_key) · shared · current
   tasks/                      숙제·콘텐츠 하나씩 — 일일(weekday·silver·tribute·black_hole·daily_mission·arbeit), 주간·기타
-                              (field_boss·vanguard·board·weekend·drill·enhance), 반복(repeat·abyss·raid). 공통 부품은 아래 표.
+                              (field_boss·vanguard·board·weekend·drill·mainquest·enhance), 반복(repeat·abyss·raid). 공통 부품은 아래 표.
                               던전·사냥터 공용(예전 content.py)은 맡은 일별로:
     dungeon.py                던전·사냥터 한 판 (단계 고르기·입장·더블 루팅 확인 → 진행 → 클리어 뒤)
     clear.py                  클리어 순간·연출·보상 메뉴(추가 루팅·다시 하기·나가기)·막는 화면 넘기기·'확인'·'화면 터치'
