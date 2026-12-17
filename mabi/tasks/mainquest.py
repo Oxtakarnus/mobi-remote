@@ -413,11 +413,14 @@ def run(bot: Bot, cfg: dict) -> str:
     if not bot.state.available():
         raise RuntimeError("메인 퀘스트 진행은 CLI(커넥터)가 필요함 — 지금 퀘스트와 대화·연출 상태를 CLI 로 본다")
     walk = Walk(bot, c)
-    while True:
-        done = walk.tick()
-        if done:
-            bot.verified = True
-            return done
+    # NPC 대화는 이 숙제 몫이다 — 끼어들기(monitor.interrupts)가 먼저 잡으면 NPC 메뉴에서 퀘스트 항목 대신 '대화 종료' 를
+    # 눌러 제자리걸음한다 (2026-12-17 '눈보라 치는 계곡' 에서 두 캐릭터가 멈춤)
+    with bot.npc_talk():
+        while True:
+            done = walk.tick()
+            if done:
+                bot.verified = True
+                return done
 
 
 def verify(bot: Bot, cfg: dict) -> bool:

@@ -20,7 +20,7 @@ def quest(title, *goals, source="main"):
 
 
 def fake_bot(quests=None, act=None):
-    bot = mock.Mock()
+    bot = mock.MagicMock()
     bot.cfg = CFG
     answers = {"get_quests": quests, "get_activity": act if act is not None else {}}
     bot.state.query.side_effect = lambda cmd, timeout=30: answers.get(cmd)
@@ -297,6 +297,14 @@ class TestTick(unittest.TestCase):
         with mock.patch.object(mq.Walk, "tick", side_effect=[None, None, "메인 퀘스트 완료 — 3개 진행, 남은 스토리 퀘스트 없음"]):
             self.assertIn("완료", mq.run(b, CFG))
         self.assertTrue(b.verified)
+
+    def test_run_owns_npc_talk(self):
+        # NPC 대화를 끼어들기에 맡기면 퀘스트 항목 대신 '대화 종료' 를 누른다
+        b = fake_bot([WEEKLY])
+        owned = []
+        b.npc_talk.return_value.__enter__.side_effect = lambda: owned.append(True)
+        with mock.patch.object(mq.Walk, "tick", side_effect=lambda: "끝" if owned else self.fail("npc_talk 밖에서 돎")):
+            mq.run(b, CFG)
 
 
 if __name__ == "__main__":
