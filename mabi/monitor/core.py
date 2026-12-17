@@ -37,6 +37,8 @@ class Ctx:
     choose: NPC 선택지 중 이 낱말이 든 것을 누른다 (요일 던전 임무 게시판 · 대장간 '수리' — 원하는 게 없으면 누르지 않고 기다린다).
       choose_region 은 선택지 버튼 줄 (gamedata 영역 이름).
     leave: NPC 대화를 마치는 중 — 메뉴는 고르지 않고 ESC('대화 종료'), 작별 인사 등 대사는 넘긴다.
+    quest: 퀘스트를 따라가는 중 (메인 퀘스트) — 메뉴가 뜨면 기본 선택지(Space 버튼: NPC 메뉴의 퀘스트 항목·이야기 선택지 첫 번째)를
+      고른다. 공통 선택지(상점·아무말·대화 종료 …)뿐인 메뉴는 대화 종료. 버튼 줄은 choose_region.
     alter: 가공해도 되는 물품 이름 (짧은 가공 — 아르바이트가 정한다). 비어 있으면 가공 창은 건너뛴다.
     alter_ok: 이름 목록을 받아 짧은 가공인지 답하는 함수. 조건을 모르는 일(추적 칸에 없던 일)은 가공 창 카드 이름으로 정한다.
     alter_need: 지금 조건(CLI)으로 본 모자란 가공품 이름을 돌려주는 함수 — 카드가 없는 가공 목록 화면에 조건을 모르고 왔을 때."""
@@ -45,13 +47,14 @@ class Ctx:
                  finish_on=None, decide=None, note=None, keep_dungeon_window: bool = False,
                  reward: bool = False, extra_loot: int = 0, again=None, revive: bool = False,
                  choose: str | None = None, choose_region: str = "board_choices", leave: bool = False,
-                 alter=(), alter_ok=None, alter_need=None):
+                 alter=(), alter_ok=None, alter_need=None, quest: bool = False):
         self.task, self.what, self.job, self.talk = task, what, job, talk
         self.menus = job if menus is None else menus
         self.finish_on, self.decide = finish_on or {}, decide or {}
         self._note, self.keep_dungeon_window = note, keep_dungeon_window
         self.reward, self.extra_loot, self.again = reward, extra_loot, again
         self.revive, self.choose, self.choose_region, self.leave = revive, choose, choose_region, leave
+        self.quest = quest
         self.alter, self.alter_ok, self.alter_need = tuple(alter), alter_ok, alter_need
         self.n: dict[str, int] = {}
         self.talked = False  # NPC 대화를 마쳤다 (대화 조건을 채워도 게임이 다음 걸음으로 가지 않는다)

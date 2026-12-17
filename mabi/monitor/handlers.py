@@ -97,6 +97,8 @@ def dialog(bot, ctx, seen):
         return _leave_line(bot, v)
     if ctx.choose:
         return _choose(bot, ctx, v)
+    if ctx.quest:
+        return _quest_menu(bot, ctx, v)
     if not ctx.menus:
         return _dialog_blocker(bot, seen, v)
     return _job_menu(bot, ctx, v)
@@ -184,6 +186,36 @@ def _choose(bot, ctx, v):
         return f"선택지 '{hit[0]}'"
     dialogue.next_line(bot)
     return Did.LINE
+
+
+def _quest_menu(bot, ctx, v):
+    """퀘스트를 따라가는 일 (메인 퀘스트): 넘길 대사는 넘기고, 메뉴가 뜨면 기본 선택지(맨 왼쪽 Space 버튼)를 Space 로 고른다 —
+    NPC 메뉴에선 퀘스트 항목('○○에 대해'), 이야기 선택지에선 첫 번째다. 공통 선택지(상점·아무말·대화 종료 …)뿐인 메뉴는
+    우리 일이 아니라 대화 종료. 선택지 글자는 패킷, 모르면 버튼 줄 글자(ctx.choose_region). 버튼은 메뉴가 켜진 뒤 조금
+    늦게 그려져 잠깐 두고 누른다. 대사 내용으로는 판단하지 않는다."""
+    from ..tasks import dialogue
+    if not v.menu_up:
+        dialogue.next_line(bot)
+        return Did.LINE
+    names = v.choices
+    if names is None:
+        names = [t for t, _, _ in ocr.find_texts(bot.frame(), gd.region(ctx.choose_region))
+                 if ocr.nospace(t).lower() not in ("space", "esc")]
+    names = [ocr.nospace(n) for n in names if ocr.nospace(n)]
+    if not names:
+        bot.sleep(1, 1.3)
+        return Did.CHOICE_WAIT
+    common = {ocr.nospace(w) for w in gd.words("npc_common_choices")}
+    ours = [n for n in names if n not in common]
+    if not ours:
+        bot.log.info(f"퀘스트 항목이 없는 NPC 메뉴 → 대화 종료 (선택지 {'·'.join(names)})")
+        return _leave_line(bot, v)
+    bot.sleep(0.8, 1.1)
+    before = v.step
+    bot.key("space")
+    if dialogue.wait_next(bot, before, 3) is None:
+        bot.sleep(1.2, 1.6)
+    return f"퀘스트 선택지 '{ours[0]}'"
 
 
 def _leave_line(bot, v):
@@ -729,7 +761,7 @@ DUNGEON = {d.REWARD: reward}
 
 
 def pick(ctx, what):
-    if (ctx.choose or ctx.leave) and what in (d.REPORT, d.ACCEPT):
-        return dialog  # 고를 선택지가 따로 있거나 마치는 대화 — Space(기본 선택지)를 누르지 않는다
+    if (ctx.choose or ctx.leave or ctx.quest) and what in (d.REPORT, d.ACCEPT):
+        return dialog  # 고를 선택지가 따로 있거나 마치는 대화·퀘스트 대화 — 대화 판단(dialog)을 거쳐 고른다
     return (BASE.get(what) or (MENUS.get(what) if ctx.menus else None) or (JOB.get(what) if ctx.job else None)
             or (DUNGEON.get(what) if ctx.reward else None))
