@@ -636,6 +636,20 @@ class CraftCardTest(unittest.TestCase):
         bot.click.assert_called_once_with((672, 475))
         self.assertEqual([c.kwargs["timeout"] for c in bot.wait_any.call_args_list], [0, 4])
 
+    def test_card_x_fixed_when_upgrade_button_shifts_anchor(self):
+        """'제작대 업그레이드' 버튼이 있으면 '설비로 이동' 이 오른쪽으로 밀린다 — 카드는 목록 왼쪽 끝 그대로 (2026-12-17)."""
+        from types import SimpleNamespace
+        from mabi.exceptions import StepTimeout
+        from mabi.monitor import handlers
+        bot = mock.MagicMock()
+        bot.cfg = {"arbeit": {"craft_go": "craft_go", "craft_make": "craft_make", "craft_item_from_list": [76, 237],
+                              "craft_card_x": 672, "craft_popup_wait": 4}}
+        bot.wait_any.side_effect = [StepTimeout("안 뜸"), object()]
+        seen = SimpleNamespace(frame=None, hit=SimpleNamespace(x=822, y=238))
+        with mock.patch.object(handlers, "_alter_window", return_value=False):
+            handlers.craft(bot, SimpleNamespace(n={}), seen)
+        bot.click.assert_called_once_with((672, 475))
+
     def test_stuck_after_four_clicks(self):
         """네 번 눌러도 안 뜨면 넷째 누름 뒤 화면을 남기고 막힘 (예전엔 다섯째 처리에서 — 그새 창이 닫힌 그림이 남았다)."""
         out, bot = self._run([False] * 8, calls=4)

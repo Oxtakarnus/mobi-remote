@@ -732,8 +732,11 @@ def craft(bot, ctx, seen):
     if _craft_popup(bot, 0):
         return "제작 창이 이미 뜸"  # 다음 점검에서 '제작하러 가기'
     n = ctx.n["craft"] = ctx.n.get("craft", 0) + 1
+    # 카드는 목록 왼쪽 끝 고정 자리(craft_card_x)다. '설비로 이동' 버튼 기준으로 재면, 그 왼쪽에 '제작대 업그레이드' 버튼이
+    # 있는 제작대에선 버튼이 오른쪽으로 밀려 카드 옆 빈 곳을 눌렀다 (2026-12-17 다목적 제작대 Lv.6 — 네 번 누르고 막힘)
     ox, oy = bot.cfg["arbeit"]["craft_item_from_list"]
-    bot.click((seen.hit.x + ox, seen.hit.y + oy))
+    x = bot.cfg["arbeit"].get("craft_card_x") or seen.hit.x + ox
+    bot.click((x, seen.hit.y + oy))
     if _craft_popup(bot, bot.cfg["arbeit"]["craft_popup_wait"]):
         return "제작 물품 고름"
     if n >= 4:
