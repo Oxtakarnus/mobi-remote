@@ -66,12 +66,16 @@ def daily_achieved(bot: Bot, label: str) -> bool | None:
 
 def guide_tab(bot: Bot, weekly: bool = False) -> None:
     """(가이드가 열린 채로) 맨 위 '일일' · '주간' 탭을 누른다. 가이드는 마지막에 본 탭으로 열린다.
-    2026-12-17 패치로 탭이 '일일 · 주간 · 상시 콘텐츠' 로 바뀌고 제목 옆으로 올라갔다 (그 전엔 '일일 콘텐츠'·'주간 콘텐츠')."""
-    name = "주간" if weekly else "일일"
-    hit = ui_text.find(bot, gd.text("guide_weekly_tab" if weekly else "guide_daily_tab"), gd.region("guide_tabs"))
+    2026-12-17 패치로 탭이 '일일 · 주간 · 상시 콘텐츠' 로 바뀌고 제목 옆으로 올라갔다 (그 전엔 '일일 콘텐츠'·'주간 콘텐츠').
+    새 화면은 어느 탭이든 아래 카드 목록이 같아서 (탭은 위 요약 칸의 열만 밝힌다) 탭을 못 찾아도 멈추지 않는다 —
+    읽은 글자를 남기고 카드 찾기로 넘어간다 (카드가 있나 없나로 결과가 정해진다)."""
+    region = gd.region("guide_tabs")
+    hit = ui_text.wait(bot, gd.text("guide_weekly_tab" if weekly else "guide_daily_tab"), region, timeout=3, exact=False)
     if not hit:
-        bot.to_main()
-        raise NotSeen(f"콘텐츠 가이드의 '{name}' 탭을 찾지 못함 → {bot.snapshot('guide').name}")
+        from ..ocr import find_texts
+        read = ", ".join(t for t, _, _ in find_texts(bot.frame(), region)) or "없음"
+        bot.log.info(f"콘텐츠 가이드의 '{'주간' if weekly else '일일'}' 탭을 못 읽음 (읽은 글자: {read}) → 탭은 두고 카드부터 찾음")
+        return
     bot.click(hit)
     bot.sleep(0.8, 1.2)
 

@@ -103,9 +103,11 @@ def run(bot: Bot, cfg: dict) -> str:
         if known:
             bot.verified = True
             return "완료 (일일 달성 체크)"
-        if known is None and weekly_spent(bot, c):
-            bot.verified = True
-            return "완료 (주간 횟수를 다 씀)"
+        if known is None:  # 일일 줄이 없다 (12-17 패치) → 주간 횟수로: 다 썼으면 완료, 남았으면 '남음' 으로 안다
+            known = growth_done(bot, GROWTH.get(c["achieved"]), day="Weekly")
+            if known:
+                bot.verified = True
+                return "완료 (주간 횟수를 다 씀)"
         bot.step("bh_open", "콘텐츠 가이드 → 오늘 남았나 → 검은 구멍 바로 가기")
         open_guide(bot)
         if known is None and achieved_mark(bot, c["achieved"]):
