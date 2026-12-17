@@ -281,6 +281,15 @@ class TestTick(unittest.TestCase):
         self.tick(b, {})
         b.click.assert_called_once_with(mq.gd.point("mq_dialog_next"))
 
+    def test_dialogue_without_next_signal_is_clicked_after_wait(self):
+        # 신호가 안 오는 한마디 대사 — 조금 두고 누른다
+        b = fake_bot([quest("일족의 수호자", ("시비엘에게 감염체의 핵 전달", False))], act={"IsDialoguePlaying": True})
+        w, _ = self.tick(b, {})
+        b.click.assert_not_called()
+        w.talk_since = mq.time.monotonic() - C["talk_wait"] - 1
+        w.tick()
+        b.click.assert_called_once_with(mq.gd.point("mq_dialog_next"))
+
     def test_fast_travel_after_proceed(self):
         b = fake_bot([quest("용의 저주", ("이동", False))], act={"IsAutoPlaying": True, "IsAutoTraveling": True})
         w, _ = self.tick(b, self.HUD, want_fast=True)

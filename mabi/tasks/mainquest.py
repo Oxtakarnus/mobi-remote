@@ -82,7 +82,7 @@ class Walk:
         self.clicks = 0           # 같은 목표에서 진행하기를 누른 횟수
         self.want_fast = False    # 진행하기 뒤 이동이 시작되면 빠른 이동
         self.crafted = False      # 제작 완료를 확인함 — 제작대가 남아 있으면 닫는다
-        self.idle_since = self.unknown_since = self.select_since = None
+        self.idle_since = self.unknown_since = self.select_since = self.talk_since = None
         self.missing = 0          # 퀘스트 창 메인 탭에 스토리 카드가 연달아 안 보인 횟수
         self.started = False      # 이번에 스토리 퀘스트를 하나라도 진행함
         self.pressed = 0          # 글자 없는 화면에서 길게 누른 횟수
@@ -349,13 +349,17 @@ class Walk:
             return None
         self.select_since = None
         if self.state == TALK:
-            if act.get("IsDialogueNextAvailable"):
+            # '다음 대사' 신호가 안 오는 한마디 대사가 있다 (2026-12-17 '일족의 수호자' 시비엘 — 150초 그대로) → 조금 두고 누른다
+            self.talk_since = self.talk_since or time.monotonic()
+            if act.get("IsDialogueNextAvailable") or time.monotonic() - self.talk_since > c["talk_wait"]:
                 # 왼쪽 빈 자리를 누른다 — 오른쪽 위를 누르면 대화가 끝난 순간 미니맵이 눌려 지도가 열린다
                 self.did("대사 넘김", quiet=True)
                 self.repeat = 0  # 대사는 여러 줄이 이어진다
+                self.talk_since = None
                 bot.click(gd.point("mq_dialog_next"))
             bot.sleep(1)
             return None
+        self.talk_since = None
         if self.want_fast and self.state in (AUTO, TRAVEL) and act.get("IsAutoTraveling"):
             self.want_fast = False
             self.did("빠른 이동" if bot.fast_travel() else "빠른 이동 안 됨 — 걸어감")
