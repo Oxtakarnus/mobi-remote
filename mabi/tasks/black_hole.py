@@ -1,4 +1,5 @@
-"""검은 구멍: '/' 콘텐츠 가이드 → 검은 구멍 카드 '바로 가기' → 자동 이동 후 즉시 입장.
+"""검은 구멍: '/' 콘텐츠 가이드 → 위쪽 요약 칸(주간)의 '검은 구멍' 글자 (안 되면 아래 카드의 '바로 가기') → 자동 이동 후 즉시 입장.
+위쪽 칸은 자리와 모양이 늘 같고 카드는 추천 순서에 따라 움직인다 — 그래서 위쪽이 먼저다 (사용자 2026-12-17). 횟수 글자(8/8회)는 안 본다.
 
 입장하는 순간 횟수가 차감되므로 도중에 나가면 안 되고 클리어할 때까지 머문다.
 입장하면 종류(몬스터, 보스, 낚시 등)와 상관없이 자동으로 진행되므로 아무것도 조작하지 않는다.
@@ -16,7 +17,7 @@ from ..bot import Bot
 from ..exceptions import NotSeen, StepTimeout
 from ..profile import game_day_start
 from .fight import watch
-from .guide import achieved_mark, daily_achieved, GROWTH, growth_done, open_guide, open_guide_card
+from .guide import daily_achieved, go_from_guide, GROWTH, growth_done
 from .space import game_space, inside_space
 
 
@@ -26,6 +27,11 @@ def cleared_today(bot: Bot) -> bool:
     times = bot.packets.state.dimensions_cleared if bot.packets.ok else None
     start = game_day_start().timestamp() * 1000
     return any(t >= start for t in times or [])
+
+
+def go(bot: Bot, c: dict) -> bool:
+    """가이드에서 검은 구멍으로 간다 (guide.go_from_guide). 끝냈거나 갈 게 안 보이면 False."""
+    return go_from_guide(bot, GROWTH.get(c["achieved"], "검은 구멍"), weekly=True, card=c["card"])
 
 
 def weekly_spent(bot: Bot, c: dict) -> bool:
@@ -79,8 +85,8 @@ def enter(bot: Bot, c: dict) -> None:
             retries += 1
             bot.log.warning(f"검은 구멍 이동이 끊김{' (전투 후)' if fought else ''} → 바로 가기 다시 ({retries}회)")
             fought, idle_since = False, None
-            if not open_guide_card(bot, c["card"]):
-                raise StepTimeout("검은 구멍 카드가 사라짐 (다시 가기 실패)")
+            if not go(bot, c):
+                raise StepTimeout("가이드에서 검은 구멍이 사라짐 (다시 가기 실패)")
 
 
 def run(bot: Bot, cfg: dict) -> str:
@@ -92,7 +98,7 @@ def run(bot: Bot, cfg: dict) -> str:
     if c["space_keyword"] in game_space(bot):
         bot.step("bh_inside", f"검은 구멍 안에서 이어 함: {game_space(bot)}")
     else:
-        # 오늘 남았는지 먼저 본다 — 가이드 한 번 열어 일일 달성 체크, 없으면 같은 가이드에서 일일 탭 카드의 바로 가기.
+        # 남았는지 먼저 본다 — CLI 성장 가이드, 그다음 가이드 위쪽 칸의 글자 색·체크 (go_from_guide).
         # 다 쓴 날 구멍에 가면 '뛰어들 수 없는 검은 구멍' 창이 떠 있어 메인 화면으로 못 돌아온다 (2026-11-02 사용자).
         if cleared_today(bot):
             bot.verified = True
@@ -108,16 +114,11 @@ def run(bot: Bot, cfg: dict) -> str:
             if known:
                 bot.verified = True
                 return "완료 (주간 횟수를 다 씀)"
-        bot.step("bh_open", "콘텐츠 가이드 → 오늘 남았나 → 검은 구멍 바로 가기")
-        open_guide(bot)
-        if known is None and achieved_mark(bot, c["achieved"]):
-            bot.to_main()
-            bot.verified = True
-            return "완료 (일일 달성 체크)"
-        if not open_guide_card(bot, c["card"], opened=True):
-            if known is False:  # CLI 는 오늘 남았다는데 카드가 안 보임 — 못 알아본 것 (끝났다고 넘기지 않는다)
-                raise NotSeen(f"CLI 성장 가이드는 검은 구멍이 남았다는데 가이드 카드가 안 보임 → {bot.snapshot('guide').name}")
-            return "검은 구멍 카드 없음"
+        bot.step("bh_open", "콘텐츠 가이드 → 남았나 → 검은 구멍으로 가기")
+        if not go(bot, c):
+            if known is False:  # CLI 는 남았다는데 가이드에서 못 감 — 못 알아본 것 (끝났다고 넘기지 않는다)
+                raise NotSeen(f"CLI 성장 가이드는 검은 구멍이 남았다는데 가이드에서 갈 곳이 안 보임 → {bot.snapshot('guide').name}")
+            return "검은 구멍 없음 (가이드에 끝냄 표시이거나 카드가 없음)"
         bot.step("bh_travel", "검은 구멍으로 이동")
         enter(bot, c)
         bot.step("bh_inside", f"검은 구멍 입장: {game_space(bot)}")

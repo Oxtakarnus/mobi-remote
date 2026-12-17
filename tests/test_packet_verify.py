@@ -44,31 +44,36 @@ class BlackHoleTest(unittest.TestCase):
                 screen.assert_called_once()
 
 
-    def run_bh(self, achieved: bool):
-        """가이드를 한 번만 연다 — 일일 달성 체크(남았나)를 보고, 남았으면 같은 가이드에서 바로 가기."""
+    def run_bh(self, weekly, goes=False):
+        """CLI 성장 가이드에 일일 줄이 없으면 (12-17 패치) 주간 횟수로 남았나를 알고, 남았으면 가이드에서 간다."""
         bot = bot_with(dimensions_cleared=[])
         bot.state = SimpleNamespace(available=lambda: True)
         bot.resumed_at = lambda *a: False
         bot.step = lambda *a, **k: None
-        bot.to_main = lambda: None
-        cfg = {"black_hole": {"space_keyword": "검은 구멍", "card": "c", "achieved": "a"}}
+        bot.snapshot = lambda *a: SimpleNamespace(name="shot.png")
+        cfg = {"black_hole": {"space_keyword": "검은 구멍", "card": "c", "achieved": "guide_daily_blackhole"}}
         with (mock.patch.object(black_hole, "game_space", return_value="이멘 마하"),
-              mock.patch.object(black_hole, "open_guide") as opened,
-              mock.patch.object(black_hole, "achieved_mark", return_value=achieved),
-              mock.patch.object(black_hole, "open_guide_card", return_value=False) as card):
-            out = black_hole.run(bot, cfg)
-        opened.assert_called_once()
-        return out, card
+              mock.patch.object(black_hole, "growth_done", side_effect=lambda b, t, day="Daily": None if day == "Daily" else weekly),
+              mock.patch.object(black_hole, "go_from_guide", return_value=goes) as go):
+            try:
+                out = black_hole.run(bot, cfg)
+            except black_hole.NotSeen as e:
+                out = e
+        return out, go
 
-    def test_run_skips_when_done_today(self):
-        out, card = self.run_bh(True)
-        self.assertEqual(out, "완료 (일일 달성 체크)")
-        card.assert_not_called()
+    def test_run_skips_when_weekly_spent(self):
+        out, go = self.run_bh(True)
+        self.assertEqual(out, "완료 (주간 횟수를 다 씀)")
+        go.assert_not_called()
 
-    def test_run_goes_when_left(self):
-        out, card = self.run_bh(False)
-        self.assertEqual(out, "검은 구멍 카드 없음")
-        card.assert_called_once_with(mock.ANY, "c", opened=True)
+    def test_run_goes_by_top_panel_name(self):
+        out, go = self.run_bh(None)
+        self.assertTrue(str(out).startswith("검은 구멍 없음"))
+        go.assert_called_once_with(mock.ANY, "검은 구멍", weekly=True, card="c")
+
+    def test_left_but_not_seen_is_reported(self):
+        out, go = self.run_bh(False)
+        self.assertIsInstance(out, black_hole.NotSeen)
 
 
 class WeekdayTest(unittest.TestCase):
