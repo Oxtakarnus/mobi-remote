@@ -82,7 +82,9 @@ class Walk:
         self.clicks = 0           # 같은 목표에서 진행하기를 누른 횟수
         self.want_fast = False    # 진행하기 뒤 이동이 시작되면 빠른 이동
         self.crafted = False      # 제작 완료를 확인함 — 제작대가 남아 있으면 닫는다
-        self.idle_since = self.unknown_since = self.select_since = self.none_since = None
+        self.idle_since = self.unknown_since = self.select_since = None
+        self.missing = 0          # 퀘스트 창 메인 탭에 스토리 카드가 연달아 안 보인 횟수
+        self.started = False      # 이번에 스토리 퀘스트를 하나라도 진행함
         self.pressed = 0          # 글자 없는 화면에서 길게 누른 횟수
         self.last_do, self.repeat = None, 0
         self.moved = time.monotonic()  # 마지막으로 무언가 한(바뀐) 때
@@ -254,33 +256,64 @@ class Walk:
     SCREENS = (clear_screen, puzzle_done, craft, loot, enter, popup, skip, menu)
 
     # ---- 진행하기
-    def proceed(self) -> None:
-        """퀘스트 창(J) > 메인 탭 > 스토리 퀘스트 카드의 '진행하기'. 그 제목의 카드가 안 보이면 누르지 않는다."""
-        bot, (n, title, goal) = self.bot, self.now
-        if self.clicks >= self.c["stuck"]:
-            raise StepTimeout(f"메인 퀘스트: '{title}' ({goal}) 에서 진행하기를 {self.clicks}번 눌러도 그대로 → {bot.snapshot('mainquest').name}")
-        self.clicks += 1
-        self.crafted = False
-        if not questwin.open_tab(bot, "main"):
-            tab = next(((x, y) for t, x, y in find_texts(bot.frame(), gd.region("mq_questwin_tabs")) if nospace(t) == gd.text("mq_main_tab")), None)
-            if tab is None:
-                raise NotSeen(f"메인 퀘스트: 퀘스트 창의 메인 탭을 못 찾음 → {bot.snapshot('mainquest').name}")
+    def cards(self) -> list:
+        """퀘스트 창(J) > 메인 탭의 글자 [(글자, x, y)]. 탭 그림을 누른 것이 창이 열리는 동안 먹히지 않을 때가 있어
+        (2026-12-17 '전체' 탭에 머묾) 탭 글자를 한 번 더 누른다 — 이미 메인 탭이면 그대로다."""
+        bot = self.bot
+        opened = questwin.open_tab(bot, "main")
+        tab = next(((x, y) for t, x, y in find_texts(bot.frame(), gd.region("mq_questwin_tabs")) if nospace(t) == gd.text("mq_main_tab")), None)
+        if tab is None and not opened:
+            raise NotSeen(f"메인 퀘스트: 퀘스트 창의 메인 탭을 못 찾음 → {bot.snapshot('mainquest').name}")
+        if tab:
             bot.click(tab)
             bot.sleep(1, 1.5)
-        cards = [(nospace(t), x, y) for t, x, y in find_texts(bot.frame(), gd.region("questwin_list"))]
-        head = next((y for t, _, y in cards if same(t, title)), None)
-        go = None if head is None else next(((x, y) for t, x, y in sorted(cards, key=lambda b: b[2])
-                                             if gd.text("questwin_go") in t and 0 < y - head < self.c["card_height"]
-                                             and questwin.questwin_text_ok(y)), None)
-        if go is None:
-            bot.log.warning(f"메인 퀘스트: 메인 탭에서 '{title}' 카드의 진행하기를 못 찾음 → {bot.snapshot('mainquest').name}")
+        return [(nospace(t), x, y) for t, x, y in find_texts(bot.frame(), gd.region("questwin_list"))]
+
+    def story_card(self, cards: list):
+        """메인 탭 글자에서 스토리 퀘스트 카드 → (차례, 제목, 진행하기 자리 또는 None). 그런 카드가 없으면 None.
+        아직 시작하지 않은 퀘스트는 추적 칸에 없어 CLI 목록에 오지 않는다 — 있고 없고는 이 화면이 기준이다.
+        주간 목표 같은 다른 카드는 설정의 제목과 달라 걸리지 않는다."""
+        titles = self.c["quests"]
+        want = [self.now[1]] if self.now else []
+        for title in want + [t for t in titles if t not in want]:
+            head = next((y for t, _, y in cards if same(t, title)), None)
+            if head is None:
+                continue
+            go = next(((x, y) for t, x, y in sorted(cards, key=lambda b: b[2])
+                       if gd.text("questwin_go") in t and 0 < y - head < self.c["card_height"]
+                       and questwin.questwin_text_ok(y)), None)
+            return titles.index(title) + 1, title, go
+        return None
+
+    def proceed(self) -> bool:
+        """퀘스트 창(J) > 메인 탭 > 스토리 퀘스트 카드의 '진행하기'. 스토리 카드가 없으면 False (누르지 않는다)."""
+        bot = self.bot
+        if self.clicks >= self.c["stuck"]:
+            where = f"'{self.now[1]}' ({self.now[2]})" if self.now else "첫 퀘스트"
+            raise StepTimeout(f"메인 퀘스트: {where} 에서 진행하기를 {self.clicks}번 눌러도 그대로 → {bot.snapshot('mainquest').name}")
+        self.crafted = False
+        card = self.story_card(self.cards())
+        if card is None:
             bot.to_main()
-            self.did("퀘스트 창에서 카드를 못 찾음", quiet=True)
-            return
-        self.did(f"{n}/{len(self.c['quests'])} {title} — {goal or '목표 모름'} → 진행하기")
+            self.did("메인 탭에 스토리 퀘스트 카드 없음", quiet=True)
+            return False
+        n, title, go = card
+        if go is None:
+            bot.log.warning(f"메인 퀘스트: 메인 탭 '{title}' 카드의 진행하기를 못 찾음 → {bot.snapshot('mainquest').name}")
+            bot.to_main()
+            self.clicks += 1
+            return True
+        if self.now is None or self.now[1] != title:  # CLI 목록에 없던 퀘스트 (아직 시작 전) — 화면에서 알았다
+            self.now = (n, title, "")
+            bot.step("mq_quest", f"{n}/{len(self.c['quests'])} {title}: (퀘스트 창에서 시작)")
+        self.clicks += 1
+        self.missing = 0
+        self.did(f"{n}/{len(self.c['quests'])} {title} — {self.now[2] or '목표 모름'} → 진행하기")
         bot.click(go)
         self.want_fast = True
+        self.started = True
         bot.sleep(2)
+        return True
 
     # ---- 한 박자
     def tick(self):
@@ -302,6 +335,7 @@ class Walk:
             if self.now and s[1] != self.now[1]:
                 self.cleared += 1
             self.now, self.clicks, self.moved = s, 0, time.monotonic()
+            self.started, self.missing = True, 0
             bot.step("mq_quest", f"{s[0]}/{len(c['quests'])} {s[1]}: {s[2] or '(목표 없음)'}")
         for screen in self.SCREENS:
             if screen(self):
@@ -326,30 +360,26 @@ class Walk:
             self.want_fast = False
             self.did("빠른 이동" if bot.fast_travel() else "빠른 이동 안 됨 — 걸어감")
         if self.state != IDLE or bot.is_loading():
-            self.idle_since = self.unknown_since = self.none_since = None
+            self.idle_since = self.unknown_since = None
             bot.sleep(0.4 if self.state == SCENE or (act.get("Scenario") or {}).get("IsInScenario") else 1.5)
             return None
         if not self.has("mq_tracker_head", gd.text("mq_tracker"), part=True):
             return self.unknown()
         self.unknown_since, self.pressed = None, 0
-        if s is False:  # 메인 화면에 가만히 서 있고, 목록의 스토리 퀘스트가 없다 → 조금 두고 보고 끝낸다
-            self.none_since = self.none_since or time.monotonic()
-            if time.monotonic() - self.none_since < c["end_wait"]:
-                bot.sleep(2)
-                return None
-            return (f"메인 퀘스트 완료 — {self.cleared + 1}개 진행, 남은 스토리 퀘스트 없음" if self.now
-                    else "할 메인 퀘스트 없음 (다 깼거나 아직 열리지 않음)")
-        self.none_since = None
-        if s is None or self.now is None:
-            bot.sleep(2)
-            return None
         self.idle_since = self.idle_since or time.monotonic()
-        if time.monotonic() - self.idle_since >= c["idle_click"]:
-            self.idle_since = None
-            self.proceed()
-        else:
+        # CLI 목록에 스토리 퀘스트가 있으면 곧바로, 없으면(시작 전이거나 다 깼거나) 조금 두고 본 뒤 퀘스트 창으로 확인한다
+        wait = c["idle_click"] if s else c["end_wait"]
+        if time.monotonic() - self.idle_since < wait:
             bot.sleep(1)
-        return None
+            return None
+        self.idle_since = None
+        if self.proceed():
+            return None
+        self.missing += 1
+        if self.missing < c["end_checks"]:  # 글자를 한 번 못 읽은 것으로 끝내지 않는다
+            return None
+        return (f"메인 퀘스트 완료 — {self.cleared + 1}개 진행, 남은 스토리 퀘스트 없음" if self.started
+                else "할 메인 퀘스트 없음 (메인 탭에 스토리 퀘스트 카드가 없음)")
 
     def unknown(self):
         """메인 화면이 아닌데 아는 화면도 아니다 — 열린 지도, 글자 없는 전환 장면·못 넘기는 영상."""
@@ -391,5 +421,11 @@ def run(bot: Bot, cfg: dict) -> str:
 
 
 def verify(bot: Bot, cfg: dict) -> bool:
-    """목록의 스토리 퀘스트가 메인 칸에 없으면 끝난 것 (모르면 끝나지 않은 쪽)."""
-    return story(bot, cfg["mainquest"]) is False
+    """CLI 목록에도, 퀘스트 창 메인 탭에도 스토리 퀘스트가 없으면 끝난 것 (시작 전 퀘스트는 CLI 목록에 없다)."""
+    if story(bot, cfg["mainquest"]):
+        return False
+    walk = Walk(bot, cfg["mainquest"])
+    try:
+        return walk.story_card(walk.cards()) is None
+    finally:
+        bot.to_main()

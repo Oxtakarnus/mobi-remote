@@ -67,10 +67,16 @@ class TestStory(unittest.TestCase):
         self.assertEqual(mq.state_of({"IsAutoPlaying": True}), mq.AUTO)
         self.assertEqual(mq.state_of({}), mq.IDLE)
 
-    def test_verify(self):
-        self.assertTrue(mq.verify(fake_bot([WEEKLY]), CFG))
+    def test_verify_looks_at_quest_window(self):
+        weekly = [("[주간목표]모험가길드의정기의뢰(2)", 1500, 260), ("진행하기", 1756, 569)]
+        unstarted = [("모래속에묻힌기억", 1439, 262), ("진행하기", 1758, 569)]
+        with mock.patch.object(mq.questwin, "open_tab", return_value=(1380, 180)):
+            with mock.patch.object(mq, "find_texts", return_value=weekly):
+                self.assertTrue(mq.verify(fake_bot([WEEKLY]), CFG))
+            # 시작 전 퀘스트는 CLI 목록에 없다 — 퀘스트 창에 카드가 있으면 끝난 것이 아니다
+            with mock.patch.object(mq, "find_texts", return_value=unstarted):
+                self.assertFalse(mq.verify(fake_bot([WEEKLY]), CFG))
         self.assertFalse(mq.verify(fake_bot([quest("용의 저주", ("이동", False))]), CFG))
-        self.assertFalse(mq.verify(fake_bot(None), CFG))
 
     def test_registered_as_extra_task(self):
         from mabi import tasks
@@ -193,9 +199,28 @@ class TestProceed(unittest.TestCase):
         w.now = (8, "두 개의 성벽", "구름 쿠키 제작")
         with mock.patch.object(mq.questwin, "open_tab", return_value=(1380, 180)), \
                 self.cards(("두개의성벽", 1400, 260), ("진행하기", 1756, 569), ("[주간 목표] 모험가 길드의 정기 의뢰", 1500, 700), ("진행하기", 1756, 900)):
-            w.proceed()
+            self.assertTrue(w.proceed())
         b.click.assert_called_once_with((1756, 569))
         self.assertTrue(w.want_fast)
+
+    def test_starts_quest_not_in_cli_list(self):
+        # 아직 시작하지 않은 퀘스트는 추적 칸에 없어 CLI 목록에 없다 (2026-12-17 세 캐릭터가 '없음' 으로 넘어감)
+        b = fake_bot()
+        w = walk(b)
+        with mock.patch.object(mq.questwin, "open_tab", return_value=(1380, 180)),                 self.cards(("모래속에묻힌기억", 1439, 262), ("에반과대화", 1338, 445), ("진행하기", 1758, 569),
+                           ("모험가길드의고난도심층공략", 1503, 686)):
+            self.assertTrue(w.proceed())
+        b.click.assert_called_once_with((1758, 569))
+        self.assertEqual(w.now[:2], (1, "모래 속에 묻힌 기억"))
+        self.assertTrue(w.started)
+
+    def test_clicks_main_tab_text_again(self):
+        # 탭 그림 클릭이 먹히지 않아 '전체' 탭에 머문 적이 있다 — 탭 글자를 한 번 더 누른다
+        b = fake_bot()
+        w = walk(b)
+        with mock.patch.object(mq.questwin, "open_tab", return_value=(1380, 180)),                 self.cards(("전체", 1285, 179), ("메인", 1380, 179), ("사이드", 1485, 179)):
+            w.cards()
+        b.click.assert_called_once_with((1380, 179))
 
     def test_never_clicks_weekly_card(self):
         # 메인 탭 첫 카드가 주간 목표뿐이면 누르지 않는다
@@ -204,7 +229,7 @@ class TestProceed(unittest.TestCase):
         w.now = (26, "눈이 녹기 전에", "캠프파이어 회고")
         with mock.patch.object(mq.questwin, "open_tab", return_value=(1380, 180)), \
                 self.cards(("[주간 목표] 모험가 길드의 정기 의뢰 (2)", 1500, 260), ("진행하기", 1756, 569)):
-            w.proceed()
+            self.assertFalse(w.proceed())
         b.click.assert_not_called()
         b.to_main.assert_called_once()
 
@@ -225,15 +250,18 @@ class TestTick(unittest.TestCase):
         w.texts = lambda key: [(mq.nospace(t), x, y) for t, x, y in screen.get(key, [])]
         return w, w.tick()
 
-    def test_done_when_story_gone(self):
+    def test_done_when_no_story_card_twice(self):
         b = fake_bot([WEEKLY])
-        w, r = self.tick(b, self.HUD)
-        self.assertIsNone(r)  # 조금 두고 본다
-        with mock.patch.object(mq.time, "monotonic", return_value=mq.time.monotonic() + C["end_wait"] + 1):
-            r = w.tick()
-        self.assertIn("할 메인 퀘스트 없음", r)
+        long_ago = mq.time.monotonic() - C["end_wait"] - 1
+        with mock.patch.object(mq.questwin, "open_tab", return_value=(1380, 180)),                 mock.patch.object(mq, "find_texts", return_value=[("[주간목표]모험가길드의정기의뢰(2)", 1500, 260), ("진행하기", 1756, 569)]):
+            w, r = self.tick(b, self.HUD)
+            self.assertIsNone(r)  # 조금 두고 본다
+            b.key.assert_not_called()
+            w.idle_since = long_ago
+            self.assertIsNone(w.tick())  # 한 번 안 보인 것으로 끝내지 않는다
+            w.idle_since = long_ago
+            self.assertIn("할 메인 퀘스트 없음", w.tick())
         b.click.assert_not_called()
-        b.key.assert_not_called()
 
     def test_no_click_when_cli_silent(self):
         b = fake_bot([quest("용의 저주", ("이동", False))])
@@ -246,7 +274,7 @@ class TestTick(unittest.TestCase):
         b = fake_bot([])  # 영상 중 빈 목록
         w, r = self.tick(b, self.HUD, now=(25, "저주받은 피", "시비엘과 대화"))
         self.assertIsNone(r)
-        self.assertIsNone(w.none_since)
+        b.click.assert_not_called()
 
     def test_dialogue_next_clicks_left_side(self):
         b = fake_bot([quest("용의 저주", ("대화", False))], act={"IsDialoguePlaying": True, "IsDialogueNextAvailable": True})
