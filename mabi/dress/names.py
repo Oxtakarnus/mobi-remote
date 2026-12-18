@@ -24,7 +24,7 @@ from .. import gamesheet as G
 
 log = logging.getLogger("mabi")
 
-FORMAT = 3   # names.json 형식·고르는 규칙 — 바뀌면 다시 만든다 (2: 의상 시트 id, 3: 패션 무기 직업 job)
+FORMAT = 4   # names.json 형식·고르는 규칙 — 바뀌면 다시 만든다 (2: 의상 시트 id, 3: 패션 무기 직업 job, 4: 12-17 패치 행 모양)
 
 # 게임 꾸미기·가방의 부위 이름 (InventorySubCategory 시트 FashionList 행과 같은 말)
 SLOT_KOR = {"Hat": "모자", "Top": "상의", "Bottom": "하의", "Gloves": "장갑", "Shoes": "신발", "Robe": "로브",
@@ -67,11 +67,11 @@ def costume_row(r: G.Reader) -> dict:
     d["type"] = r.s()                        # CostumeType (Hat·Top·…)
     r.s()                                    # DyePolicy
     d["hiding"] = r.many(r.s)                # HidingParts (상의가 하의를 숨기면 한 벌)
-    r.vu(), r.vu(), r.vu(), r.vi()           # IsAbleAlchemy·IsAbleDisassemble·CanTrade·CanTradeCount
+    r.vu(), r.vu()                           # 작은 값 둘 (2026-12-17 패치 전엔 IsAbleAlchemy·IsAbleDisassemble·CanTrade·
+                                             # CanTradeCount 넷이었다 — 어느 둘이 남았는지 미확인)
     r.s(), r.s()                             # SalesStartTime (시간대, 시각)
     r.vu(), r.fi(), r.vu()                   # IsSellable·(SellingPrice 자리 — 뜻 미확인)
-    r.s(), r.s()                             # MarketCollectionDiscloseTime
-    r.s()                                    # StorageAvailability
+    r.s()                                    # StorageAvailability (12-17 패치로 앞의 MarketCollectionDiscloseTime 두 칸이 빠짐)
     d["jobs"] = r.many(r.fi)                 # EquippableCombatJobs (CombatJob 행 id)
     d["gender"] = r.s()                      # EquippableGender (None·Male·Female)
     r.s()                                    # EquippableAgeType
@@ -92,6 +92,7 @@ def hair_row(r: G.Reader) -> dict:
     d = {"name": r.s()}
     r.vi(), r.vu(), r.vu(), r.vu()           # MinAge·UnlockedByRebirth·UnlockedByConsumable·HideOnCustomize
     r.s(), r.s()                             # HairType·CapFrontHairDyeSlot
+    r.fi()                                   # 2026-12-17 패치로 생긴 칸 (4바이트, 뜻 미확인 — 대부분 0)
     d["icons"] = (r.s(), r.s())
     r.vu(), r.fi(), r.color()                # CanChangeColor·CustomizeRestriction·CustomizeFixedDyeColor
     r.s(), r.s()                             # HideForNonOwnerTime
@@ -105,8 +106,8 @@ _PATH = re.compile(r"[\w/.]*")
 
 
 def equipment_tail(b: bytes, text: bytes) -> dict | None:
-    """Equipment 행 뒤쪽 [색 6][모델 목록 4][아이콘 2][공개 시각 2][VU][FI] 을 찾는다.
-    행 끝에 꼭 맞고 값 모양이 맞는 시작 자리가 한 가지 결과로만 나올 때만 쓴다 (아니면 None)."""
+    """Equipment 행 뒤쪽 [색 6][모델 목록 4][아이콘 2][VU][FI] 을 찾는다 (2026-12-17 패치로 아이콘 뒤 공개 시각
+    두 칸 — 시간대·시각 — 이 빠졌다). 행 끝에 꼭 맞고 값 모양이 맞는 시작 자리가 한 가지 결과로만 나올 때만 쓴다 (아니면 None)."""
     found = None
     for p in range(len(b)):
         r = G.Reader(b, p, text)
@@ -114,11 +115,10 @@ def equipment_tail(b: bytes, text: bytes) -> dict | None:
             colors = [G.hex_color(r.color()) for _ in range(6)]
             models = {g: r.many(r.s) for g in GENDERS}
             icons = (r.s(), r.s())
-            tz = r.s()
-            r.s(), r.vu(), r.fi()
+            r.vu(), r.fi()
         except (IndexError, G.SheetError):
             continue
-        if not r.done or tz not in ("UTC", "KST", ""):
+        if not r.done:
             continue
         if not all(_PATH.fullmatch(s) for s in icons) or not all(_ID.fullmatch(m) for v in models.values() for m in v):
             continue

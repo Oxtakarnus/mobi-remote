@@ -78,8 +78,8 @@ def costume_bytes(t: Text, name, kind="Top", gender="None", set_id=0, hiding=(),
                   models=None, icons=("", "")) -> bytes:
     models = models or {}
     b = t.s(name) + t.s("설명") + fi(set_id) + t.s(kind) + t.s("Default") + t.many(hiding)
-    b += vu(1) + vu(1) + vu(0) + vi(-1) + t.s("UTC") + t.s("1999-01-01 00:00:00")
-    b += vu(0) + fi(0x4C019769) + vu(0) + t.s("KST") + t.s("2026-10-01 06:00:00") + t.s("Character")
+    b += vu(0) + vu(1) + t.s("UTC") + t.s("1999-01-01 00:00:00")    # 2026-12-17 패치 모양 (작은 값 넷 → 둘)
+    b += vu(0) + fi(0x4C019769) + vu(0) + t.s("Character")            # 마켓 공개 시각 두 칸이 빠짐
     b += vu(1) + fi(123456) + t.s(gender) + t.s("None") + vu(0) + t.s("Default")
     b += fi(0) + t.s("") + fi(0)
     b += b"".join(color(c) for c in colors)
@@ -89,7 +89,8 @@ def costume_bytes(t: Text, name, kind="Top", gender="None", set_id=0, hiding=(),
 
 
 def hair_bytes(t: Text, name, icons=("", "")) -> bytes:
-    return (t.s(name) + vi(10) + vu(1) + vu(1) + vu(0) + t.s("OneColor") + t.s("Hair") + t.s(icons[0]) + t.s(icons[1])
+    return (t.s(name) + vi(10) + vu(1) + vu(1) + vu(0) + t.s("OneColor") + t.s("Hair") + fi(0x4312AB2C)   # 12-17 새 칸
+            + t.s(icons[0]) + t.s(icons[1])
             + vu(1) + fi(0) + b"\0" + t.s("UTC") + t.s("2026-01-01 00:00:00"))
 
 
@@ -97,7 +98,7 @@ def equip_bytes(t: Text, name, kind, models, icons, colors=((1, 2, 3),) + (None,
     # 앞쪽 필드는 해석하지 않는다 — 아무 바이트나 둔다
     head = t.s(name) + t.s("설명") + t.s(kind) + bytes([0x00, 0x01, 0x05, 0x00]) + t.s("DefencePower") + bytes([0x19, 0x19])
     tail = b"".join(color(c) for c in colors) + b"".join(t.many(models.get(g, [])) for g in N.GENDERS)
-    tail += t.s(icons[0]) + t.s(icons[1]) + t.s("UTC") + t.s("1999-01-01 00:00:00") + vu(0) + fi(0)
+    tail += t.s(icons[0]) + t.s(icons[1]) + vu(0) + fi(0)   # 12-17 패치로 아이콘 뒤 공개 시각 두 칸이 빠짐
     return head + tail
 
 

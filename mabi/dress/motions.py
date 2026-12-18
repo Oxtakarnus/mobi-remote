@@ -34,8 +34,8 @@ from . import names as NM
 
 log = logging.getLogger("mabi")
 
-FORMAT = 5   # 2: 표정(face) 갈래, 3: 무기를 꺼내 드는 공통 동작 drawn, 4: 직업별 동작 jobs·전투 자세·경계 걷기 등,
-             # 5: 감정 표현 타임라인 timeline
+FORMAT = 6   # 2: 표정(face) 갈래, 3: 무기를 꺼내 드는 공통 동작 drawn, 4: 직업별 동작 jobs·전투 자세·경계 걷기 등,
+             # 5: 감정 표현 타임라인 timeline, 6: 12-17 패치 Facial 행 모양
 CATS = (("common", "공통"), ("customize", "꾸미기"), ("emotion", "감정 표현"), ("face", "표정"))
 FOLDERS = C.FOLDERS
 ACTORS = {"Female": "PlayerFemale", "Male": "PlayerMale", "Infant": "PlayerInfant"}   # 동작 타임라인 시트의 배우
@@ -179,14 +179,21 @@ def face_rows(sh: G.Sheets) -> list[tuple[str, str, list[str]]]:
     if "Facial" not in sh:
         return []
     s = sh.sheet("Facial")
-    out = []
+    out, bad = [], 0
     for i in range(s.count):
         r = s.reader(i)
-        name = r.s()
-        r.vu()           # 설명 글
-        icon = r.s()
-        files = [r.s(), r.s(), r.s()]
+        try:
+            name = r.s()     # 2026-12-17 패치로 이름 뒤 설명 글 칸(VU)이 빠졌다
+            icon = r.s()
+            files = [r.s(), r.s(), r.s()]
+        except (IndexError, ValueError, G.SheetError):
+            files = []
+        if len(files) != 3 or not all(f.endswith(".fbx") for f in files):
+            bad += 1
+            continue
         out.append((NM.clean(name), icon, files))
+    if bad:
+        log.warning(f"드레스룸 표정: Facial 시트 {s.count}행 중 {bad}행을 읽지 못했습니다 (게임 패치로 형식이 바뀐 듯)")
     return out
 
 

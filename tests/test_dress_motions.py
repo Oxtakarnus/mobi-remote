@@ -151,6 +151,21 @@ FACE = [("미소", "😁", ["HM@PlayerCommon_FaceOnly_Grin_Facial.fbx", "HF@Play
                         "HC@PlayerCommon_FaceOnly_Wink_Facial.fbx"])]   # 윙크는 파일이 없다
 
 
+class FaceRowsTest(unittest.TestCase):
+    """Facial 시트 행 (2026-12-17 패치 모양: 이름·이모지·남·여·아이 표정 파일)."""
+
+    def test_rows_and_shifted(self):
+        from test_dress_names import Text, make_sheets, vu
+        t = Text()
+        files = [f"H{g}@PlayerCommon_FaceOnly_Grin_Facial.fbx" for g in "MFC"]
+        good = t.s("미소") + t.s("😁") + b"".join(t.s(f) for f in files) + bytes(6)
+        shifted = t.s("방긋") + vu(5) + t.s("😊") + b"".join(t.s(f) for f in files)   # 옛 모양 — 칸이 밀린다
+        sh = make_sheets(t, {"Facial": (b"", [good, shifted])})
+        with self.assertLogs("mabi", "WARNING"):
+            rows = M.face_rows(sh)
+        self.assertEqual(rows, [("미소", "😁", files)])
+
+
 class BuildTest(unittest.TestCase):
     def test_build(self):
         with (mock.patch.object(M, "state_rows", return_value=ROWS), mock.patch.object(M, "social_rows", return_value=SOCIAL),
