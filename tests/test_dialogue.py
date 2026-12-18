@@ -89,6 +89,7 @@ def bot_of(m: PacketMonitor, act=None, skip=None, log=None, hud=None):
     b = mock.Mock()
     b.packets.ok, b.packets.state = True, m.state
     b.marks = Marks()
+    b.behind.return_value = False
     b.cfg = {"arbeit": {"dialog_log": "dialog_log", "dialog_next_xy": [1800, 45]}}
     b.activity.return_value = act
     b.dialogue_playing.side_effect = lambda a=None: m.state.in_dialogue
@@ -239,7 +240,8 @@ class NextLineTest(unittest.TestCase):
         with mock.patch.object(dialogue, "wait_next") as wn:
             self.assertTrue(dialogue.next_line(b))
         wn.assert_not_called()
-        b.click.assert_called_once_with((1800, 45))
+        b.key.assert_called_once_with("esc")  # 넘기기 버튼이 보이면 ESC
+        b.click.assert_not_called()
 
     def test_line_waits_for_next_node(self):
         m = monitor()
@@ -257,7 +259,8 @@ class NextLineTest(unittest.TestCase):
         with mock.patch.object(dialogue.View, "after", new_callable=mock.PropertyMock, return_value="OpenNPCShop"),                 mock.patch.object(dialogue, "wait_next") as wn:
             self.assertTrue(dialogue.next_line(b))
         wn.assert_not_called()
-        b.click.assert_called_once_with((1800, 45))
+        b.key.assert_called_once_with("esc")  # 넘기기 버튼이 보이면 ESC
+        b.click.assert_not_called()
 
 
 if __name__ == "__main__":

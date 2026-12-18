@@ -500,6 +500,7 @@ class LineReadyTest(unittest.TestCase):
         b.ui = {"main_hud": "hud"}
         b.frame.return_value = frame()
         b.skip_button.return_value = skip
+        b.behind.return_value = False
         b.vision.find.return_value = hud
         b.at_main.side_effect = lambda f=None: b.vision.find(f, "hud") is not None  # 메인 화면 판정은 bot.at_main 하나로
         return b
@@ -510,11 +511,21 @@ class LineReadyTest(unittest.TestCase):
         self.assertFalse(dialogue.next_line(b, ready_within=0))
         b.click.assert_not_called()
 
-    def test_clicks_when_window_up(self):
+    def test_esc_when_skip_button(self):
+        # 넘기기 버튼이 보이면 ESC (시즌3 — ESC 가 그 버튼과 같다)
         from mabi.tasks import dialogue
-        for b in (self._bot(skip=("dialog", (1800, 45)), hud=(1, 1)), self._bot()):  # 넘기기 버튼 / HUD 가려짐 (한마디 대사)
-            self.assertTrue(dialogue.next_line(b, wait=False))
-            b.click.assert_called_once_with((1800, 45))
+        b = self._bot(skip=("dialog", (1800, 45)), hud=(1, 1))
+        self.assertTrue(dialogue.next_line(b, wait=False))
+        b.key.assert_called_once_with("esc")
+        b.click.assert_not_called()
+
+    def test_clicks_one_page_line(self):
+        # 버튼 없는 한 쪽짜리 대사(HUD 만 가려짐)는 ESC 로 안 넘어간다 → 그 자리를 누른다
+        from mabi.tasks import dialogue
+        b = self._bot()
+        self.assertTrue(dialogue.next_line(b, wait=False))
+        b.click.assert_called_once_with((1800, 45))
+        b.key.assert_not_called()
 
 
 class InterruptTest(unittest.TestCase):

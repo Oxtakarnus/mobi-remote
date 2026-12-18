@@ -5,7 +5,8 @@
 대화 화면은 왼쪽 위 '대화 기록', 넘길 대사가 있으면 오른쪽 위 '대화 넘기기'. 그 자리(arbeit.dialog_next_xy)를 한 번 누르면
 대화 덩어리 하나가 통째로 넘어간다 — 3쪽짜리도 한 번 (2026-11-05 로그와 캡처 시각). 메뉴가 있는 덩어리는 메뉴가 뜬 마지막
 쪽으로 건너뛰고, 없는 덩어리는 마지막 쪽 뒤 할 일까지 한다. 메뉴 버튼이 떠 있는 동안은 ESC 가 '대화 종료' 이고, 그 뒤
-NPC 의 작별 인사는 ESC 로 안 넘어가서 눌러야 끝난다 (2026-10-25 대장간).
+NPC 의 작별 인사는 ESC 로 안 넘어가서 눌러야 끝난다 (2026-10-25 대장간). 시즌3(2026-12-17)부터 넘기기 버튼이 떠 있으면
+ESC 가 그 버튼과 같다 — tap 은 버튼이 보이면 ESC, 없으면(한 쪽짜리 대사) 그 자리를 누른다.
 
 출처마다 아는 것 (2026-11-22 아르바이트·게시판·로나 캡처를 다시 풀어 봄 — mabi-packets STATES.md '대화 덩어리 구조'):
   패킷  대본 — 덩어리(step)마다 쪽 수 · 마지막 쪽 뒤 할 일(after) · 선택지 수와 글자 · 조건(why). 쪽 넘김은 패킷이 없다
@@ -254,11 +255,19 @@ class View:
 # ---------------------------------------------------------------- 행동
 
 def tap(bot, xy, v: View | None = None) -> None:
-    """대화 넘기기 한 번 누름 — 이 덩어리에서 누른 수를 센다 (View.taps → 넘길 쪽 판정)."""
-    node = (v or now(bot)).node
+    """대화 넘기기 한 번 누름 — 이 덩어리에서 누른 수를 센다 (View.taps → 넘길 쪽 판정).
+    '대화 넘기기' 버튼이 보이면 ESC 로 넘긴다 — 시즌3(2026-12-17)부터 ESC 는 그 버튼을 누른 것과 같고 버튼이 없으면 아무 일도
+    없다 (사용자 2026-12-19). 창이 덜 그려진 때 그 자리의 미니맵을 누르는 일이 없다. 버튼 없는 한 쪽짜리 대사(작별 인사 등)는
+    ESC 로 안 넘어가므로 그 자리를 누른다. 뒤에서 도는 중이면 누른다 — 창에 직접 보낸 키를 대화가 받는지 확인 전이다
+    (뒤에서 보낸 Space 가 안 먹은 적이 있다)."""
+    v = v or now(bot)
+    node = v.node
     was, n = bot.marks.talk_taps
     bot.marks.talk_taps = (node, n + 1 if node is not None and was == node else 1)
-    bot.click(xy)
+    if v.skip_xy is not None and not bot.behind():
+        bot.key("esc")
+    else:
+        bot.click(xy)
 
 
 def wait_next(bot, since: int | None, timeout: float = 4) -> bool | None:

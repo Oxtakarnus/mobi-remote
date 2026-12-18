@@ -40,6 +40,7 @@ def board_bot(acts):
     b.cfg = {"arbeit": {"dialog_next_xy": [1800, 45]}, "monitor": MONITOR}
     b.shot_dir, b.packets.ok, b.character = None, False, None
     b.marks, b.no_interrupt = Marks(), contextlib.nullcontext
+    b.behind.return_value = False
     seq, now = list(acts), {"act": {}}
 
     def look(bot, frame=None, skip=(), ocr=False):
@@ -48,12 +49,13 @@ def board_bot(acts):
 
     b.activity.side_effect = lambda max_age=1.0: now["act"]
     b.dialogue_playing.side_effect = lambda a=None: bool(now["act"])
-    b.clicks = lambda: [c.args[0] for c in b.click.call_args_list]
+    # 누른 차례대로: 클릭 자리, 넘기기 ESC 는 "esc" (넘기기 버튼이 보이면 ESC — dialogue.tap)
+    b.clicks = lambda: [c.args[0] for c in b.mock_calls if c[0] in ("click", "key") and (c[0] == "click" or c.args[0] == "esc")]
     b.skip_button.return_value = ("dialog", (1800, 45))  # 대화 창이 떠 있음 (dialogue.View.ready)
     return b, look
 
 
-NEXT = (1800, 45)
+NEXT = "esc"  # 넘기기 버튼이 떠 있음 → ESC
 
 
 # 대화가 끝났는지는 점검자의 메인 화면 + 대화 아님. 패킷이 없어 메뉴는 CLI 선택 대기로 본다 (tasks.dialogue.View)
