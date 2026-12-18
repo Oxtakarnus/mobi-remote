@@ -11,9 +11,9 @@ import time
 
 from .. import gamedata as gd, observed
 from ..bot import Bot
-from ..exceptions import CannotProceed, NotSeen, StepTimeout
+from ..exceptions import CannotProceed, Locked, NotSeen, StepTimeout
 from . import black_hole
-from .dungeon import enter_from_dungeon_window, mission_button, play_field, select_zone
+from .dungeon import enter_from_dungeon_window, entry_lock, mission_button, play_field, select_zone
 from .ui_text import has_word, read_button
 from .worldmap import go_to_place
 
@@ -105,6 +105,9 @@ def field_once(bot: Bot, c: dict, again: bool = False, more: bool = False) -> st
             # 도착 직후 사냥터 창이 잠깐 떴다가 닫히는 경우가 있다 (탈것에서 내리는 중 등) → 한 번 더 이동
             bot.log.warning(f"사냥터 창이 닫힘, 다시 이동 → {bot.snapshot('field_window').name}")
     select_recommended(bot)
+    lock = entry_lock(bot)
+    if lock:
+        raise Locked(f"미해금 — {lock}")
     # 처음엔 '20 입장하기', 새 임무 선택으로 돌아오면 '20 임무 시작'. 가격은 Windows OCR, 글자는 둘 중 하나
     price, win, ko = mission_button(bot, c["dungeon_cost"])
     if price != c["dungeon_cost"] or not has_word(gd.text("dungeon_enter"), win, ko) and not has_word(gd.text("mission_start"), win, ko):
@@ -147,7 +150,7 @@ def run(bot: Bot, cfg: dict) -> str:
     (2026-11-12). 그러면 남은 만큼 한 번 더 계획해 돈다 (사냥터는 오늘 한 횟수를 빼므로 던전만 더 간다)."""
     note, left = _run_round(bot, cfg)  # 한 판도 못 들어갔으면 여기서 실패로 끝난다 (한 번 더 돌지 않는다)
     unit = cfg["silver"]["unit"]
-    if left is not None and left >= unit:
+    if left is not None and left >= unit and bot.verified is not True:  # 미해금 패스로 남은 은동전이면 다시 돌아도 같다
         bot.log.info(f"도는 동안 은동전이 차서 {left}개 남음 → 한 번 더")
         try:
             more, left = _run_round(bot, cfg)
@@ -203,7 +206,7 @@ def _run_round(bot: Bot, cfg: dict) -> tuple[str, int | None]:
     if not field_runs and not dungeon_runs:
         return f"은동전 {coins}개, 진행 없음", coins
 
-    notes, blocked, cleared = [], [], 0
+    notes, blocked, cleared, passed = [], [], 0, []
 
     def one_more() -> bool:
         """보상 화면에서: 계획한 던전을 다 돌았는데 도는 사이 은동전이 차서 한 판 더 할 만큼 남았나 — 그러면 나가서
@@ -263,7 +266,13 @@ def _run_round(bot: Bot, cfg: dict) -> tuple[str, int | None]:
                     fields_done += 1
                     if bot.daily and slot:
                         bot.daily.set(slot, "silver_fields", fields_done)
-            except CannotProceed as e:  # 진행 불가 (미해금, 비용 불일치 등) → 이 종류는 그만두고 다음으로
+            except Locked as e:  # 이 캐릭터는 그 난이도·구역을 아직 못 돈다 → 실패가 아니라 패스 (사용자 2026-12-18)
+                bot.log.info(f"{label} 패스 — {e}")
+                notes.append(f"{label} 패스(미해금)")
+                passed.append(label)
+                bot.to_main()
+                break
+            except CannotProceed as e:  # 진행 불가 (비용 불일치, 장소를 못 찾음 등) → 이 종류는 그만두고 다음으로
                 bot.log.warning(f"{label} 진행 불가: {e}")
                 notes.append(f"{label} 진행 불가")
                 blocked.append(f"{label}: {e}")
@@ -278,5 +287,7 @@ def _run_round(bot: Bot, cfg: dict) -> tuple[str, int | None]:
         # 한 판도 못 들어갔다 (지도에서 장소를 못 고름 등) — '남음' 이 아니라 실패. 까닭을 결과에 그대로 남긴다 (2026-11-14:
         # 다른 창이 지역 맵 목록을 가려 세 캐릭터가 은동전을 그대로 남겼는데 '확인 결과 아직 남음' 으로만 보였다)
         raise CannotProceed(f"은동전 {coins}개 그대로 — " + " / ".join(blocked))
+    if passed and not blocked:
+        bot.verified = True  # 할 수 있는 건 다 했다 — 남은 은동전으로 '아직 남음' 이라 다시 돌지 않게
     left = bot.read_counter("silver")
     return f"은동전 {coins} → {left}, " + ", ".join(notes), left

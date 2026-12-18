@@ -12,7 +12,7 @@ import time
 
 from .. import gamedata as gd
 from ..bot import Bot
-from ..exceptions import CannotProceed, StepTimeout
+from ..exceptions import CannotProceed, Locked, StepTimeout
 from ..game_state import FIELD_CLEARED, FIELD_RUNNING
 from ..place import FIELD
 from .clear import after_clear, cleared_now, touch_prompt
@@ -27,20 +27,50 @@ def _in_ctx(bot: Bot, what: str):
     return monitor.Ctx(bot.task_id or "dungeon", what, revive=True)
 
 
+DIFFICULTIES = ("일반", "어려움", "매우 어려움")
+
+
+def pick_difficulty(bot: Bot, difficulty: str) -> None:
+    """일반 던전 창 위쪽 난이도 버튼을 글자로 찾아 누른다. '어려움' 은 '매우 어려움' 안에도 있어 글자가 똑같은 칸만 본다.
+    버튼이 없으면 그 던전에 그 난이도가 아직 없는 것 (서리 계곡은 어려움까지 — 2026-12-18) → Locked.
+    안 고른 버튼은 회색이라 잠긴 것처럼 보이지만 눌린다. 잠겼는지는 임무 화면(entry_lock)에서 안다."""
+    from ..ocr import find_texts, nospace
+    if difficulty not in DIFFICULTIES:
+        raise CannotProceed(f"알 수 없는 난이도 '{difficulty}' ({' / '.join(DIFFICULTIES)})")
+    want = nospace(difficulty)
+    texts = find_texts(bot.frame(), gd.region("dungeon_difficulty"))
+    hit = next(((x, y) for t, x, y in texts if nospace(t) == want), None)
+    if hit is None:
+        raise Locked(f"난이도 '{difficulty}' 버튼이 없음 (보이는 것 {[t for t, _, _ in texts]}) "
+                     f"→ {bot.snapshot('difficulty').name}")
+    bot.click(hit)
+    bot.sleep(0.8, 1.2)
+
+
+def entry_lock(bot: Bot) -> str | None:
+    """임무 화면(던전·사냥터 같음)에서 이 캐릭터가 아직 못 도는 난이도·구역인가 — 그 까닭 글자, 아니면 None.
+    던전: 입장 버튼 위 빨간 말풍선 '매우 어려움 1층 2구역을 클리어해야 입장할 수 있습니다.' (두 줄로 나뉘기도 한다)
+    사냥터: 임무 목록 자리 '지금은 진행할 수 있는 임무가 없습니다.' — 입장 버튼에 가격이 없다 (들어가도 전리품 없음)."""
+    from ..ocr import find_texts, nospace
+    frame = bot.frame()
+    for key in ("entry_locked", "field_no_mission"):
+        texts = [t for t, _, _ in sorted(find_texts(frame, gd.region(key)), key=lambda h: (h[2], h[1]))]
+        if nospace(gd.text(key)) in nospace("".join(texts)):
+            return " ".join(texts)
+    return None
+
+
 def select_zone(bot: Bot, difficulty: str, floor: int, zone: int) -> None:
     """일반 던전 창에서 난이도와 층-구역을 고르고, 진입 버튼 글자로 확인한다.
-    해당 구역이 보이지 않으면 (미해금 등) CannotProceed."""
+    그 난이도 버튼이나 구역 표시가 없으면 (이 캐릭터가 아직 못 도는 곳) Locked."""
     ui = bot.ui
     if difficulty:
-        tpl = {"일반": ui["dungeon_diff_normal"], "어려움": ui["dungeon_diff_hard"]}.get(difficulty)
-        if tpl is None:
-            raise CannotProceed(f"알 수 없는 난이도 '{difficulty}' (일반 / 어려움)")
-        if not bot.click_if(tpl):
-            raise CannotProceed(f"난이도 '{difficulty}' 버튼이 없음 → {bot.snapshot('difficulty').name}")
-        bot.sleep(0.8, 1.2)
-    m = bot.find(f"zone_{floor}-{zone}")
+        pick_difficulty(bot, difficulty)
+    m = bot.find(f"zone_{floor}-{zone}")   # 템플릿 파일이 없으면 find 가 MissingTemplate
     if not m:
-        raise CannotProceed(f"{floor}층 {zone}구역이 보이지 않음 (미해금이거나 템플릿 없음) → {bot.snapshot('zone').name}")
+        # 아직 안 깬 보스 구역은 '1-3' 글자 없이 해골만, 앞 구역을 안 깬 구역은 사슬로 막혀 글자가 안 보인다 (2026-12-18
+        # 피오드 매우 어려움·서리 계곡) → 이 캐릭터는 아직 못 도는 구역
+        raise Locked(f"{floor}층 {zone}구역 표시가 없음 (아직 안 깬 구역) → {bot.snapshot('zone').name}")
     bot.click(m)
     bot.sleep(0.8, 1.2)
     want = f"{floor}층 {zone}구역"
@@ -96,6 +126,9 @@ def enter_from_dungeon_window(bot: Bot, clear_timeout: float, extra_loot: int = 
             raise StepTimeout(f"던전 창에서 진입했는데 임무 화면이 안 뜸 → {bot.snapshot('dungeon_mission').name}")
     bot.wait_any(missions, timeout=15)
     bot.sleep(0.8, 1.2)
+    lock = entry_lock(bot)
+    if lock:
+        raise Locked(f"미해금 — {lock}")
     if expect_cost is not None:
         price, win, ko = mission_button(bot, expect_cost)
         if price != expect_cost or not has_word(gd.text("dungeon_enter"), win, ko):
