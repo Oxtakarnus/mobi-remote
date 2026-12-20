@@ -27,21 +27,32 @@ def _in_ctx(bot: Bot, what: str):
     return monitor.Ctx(bot.task_id or "dungeon", what, revive=True)
 
 
-DIFFICULTIES = ("일반", "어려움", "매우 어려움")
+DIFFICULTIES = ("일반", "어려움", "매우 어려움")   # 쉬운 것부터
+# 정한 층·구역이 열린 가장 높은 난이도 (사용자 2026-12-20). 설정의 "" 도 이것 — 창은 대개 높은 단계로 열려 뜻이 같다
+HIGHEST = "최고"
+
+
+def difficulty_buttons(bot: Bot) -> list[tuple[str, tuple[int, int]]]:
+    """일반 던전 창 위쪽에 보이는 난이도 버튼 (이름, 자리), 어려운 것부터. '어려움' 은 '매우 어려움' 안에도 있어 글자가
+    똑같은 칸만 본다. 안 고른 버튼은 회색이라 잠긴 것처럼 보이지만 눌린다."""
+    from ..ocr import find_texts, nospace
+    found: dict[str, tuple[int, int]] = {}
+    for t, x, y in find_texts(bot.frame(), gd.region("dungeon_difficulty")):
+        name = next((d for d in DIFFICULTIES if nospace(d) == nospace(t)), None)
+        if name and name not in found:
+            found[name] = (x, y)
+    return [(d, found[d]) for d in reversed(DIFFICULTIES) if d in found]
 
 
 def pick_difficulty(bot: Bot, difficulty: str) -> None:
-    """일반 던전 창 위쪽 난이도 버튼을 글자로 찾아 누른다. '어려움' 은 '매우 어려움' 안에도 있어 글자가 똑같은 칸만 본다.
-    버튼이 없으면 그 던전에 그 난이도가 아직 없는 것 (서리 계곡은 어려움까지 — 2026-12-18) → Locked.
-    안 고른 버튼은 회색이라 잠긴 것처럼 보이지만 눌린다. 잠겼는지는 임무 화면(entry_lock)에서 안다."""
-    from ..ocr import find_texts, nospace
+    """정한 난이도 버튼을 누른다. 버튼이 없으면 그 던전에 그 난이도가 아직 없는 것 (서리 계곡은 어려움까지 — 2026-12-18)
+    → Locked. 잠겼는지는 구역 표시와 임무 화면(entry_lock)에서 안다."""
     if difficulty not in DIFFICULTIES:
-        raise CannotProceed(f"알 수 없는 난이도 '{difficulty}' ({' / '.join(DIFFICULTIES)})")
-    want = nospace(difficulty)
-    texts = find_texts(bot.frame(), gd.region("dungeon_difficulty"))
-    hit = next(((x, y) for t, x, y in texts if nospace(t) == want), None)
+        raise CannotProceed(f"알 수 없는 난이도 '{difficulty}' ({' / '.join(DIFFICULTIES)} / {HIGHEST})")
+    buttons = difficulty_buttons(bot)
+    hit = next((xy for name, xy in buttons if name == difficulty), None)
     if hit is None:
-        raise Locked(f"난이도 '{difficulty}' 버튼이 없음 (보이는 것 {[t for t, _, _ in texts]}) "
+        raise Locked(f"난이도 '{difficulty}' 버튼이 없음 (보이는 것 {[n for n, _ in buttons]}) "
                      f"→ {bot.snapshot('difficulty').name}")
     bot.click(hit)
     bot.sleep(0.8, 1.2)
@@ -60,13 +71,44 @@ def entry_lock(bot: Bot) -> str | None:
     return None
 
 
-def select_zone(bot: Bot, difficulty: str, floor: int, zone: int) -> None:
-    """일반 던전 창에서 난이도와 층-구역을 고르고, 진입 버튼 글자로 확인한다.
+def select_zone(bot: Bot, difficulty: str, floor: int, zone: int, below: str | None = None) -> str:
+    """일반 던전 창에서 난이도와 층-구역을 고르고, 진입 버튼 글자로 확인한다. 고른 난이도를 돌려준다.
+    difficulty 가 최고("" 도 같음)면 보이는 난이도를 어려운 것부터 눌러 그 구역 표시가 있는 첫 난이도 — below 가 있으면
+    그보다 낮은 것만 (임무 화면에서 잠겼다고 나와 한 단계 낮춰 다시 할 때). 난이도 버튼을 못 읽으면 창에 열린 그대로 ("").
     그 난이도 버튼이나 구역 표시가 없으면 (이 캐릭터가 아직 못 도는 곳) Locked."""
+    if difficulty in ("", HIGHEST):
+        return _select_highest(bot, floor, zone, below)
+    pick_difficulty(bot, difficulty)
+    _pick_zone(bot, floor, zone, bot.find(f"zone_{floor}-{zone}"))
+    return difficulty
+
+
+def _select_highest(bot: Bot, floor: int, zone: int, below: str | None) -> str:
+    buttons = difficulty_buttons(bot)
+    if below is not None:
+        buttons = [(n, xy) for n, xy in buttons if DIFFICULTIES.index(n) < DIFFICULTIES.index(below)]
+        if not buttons:
+            raise Locked(f"'{below}' 보다 낮은 난이도에서도 {floor}층 {zone}구역을 못 돎")
+    elif not buttons:
+        bot.log.warning(f"난이도 버튼을 못 읽음, 창에 열린 난이도로 → {bot.snapshot('difficulty').name}")
+        _pick_zone(bot, floor, zone, bot.find(f"zone_{floor}-{zone}"))
+        return ""
+    for name, xy in buttons:
+        bot.click(xy)
+        bot.sleep(0.8, 1.2)
+        m = bot.find(f"zone_{floor}-{zone}")
+        if m:
+            bot.log.info(f"난이도 '{name}' 에서 {floor}층 {zone}구역이 열림")
+            _pick_zone(bot, floor, zone, m)
+            return name
+        bot.log.info(f"난이도 '{name}' 에선 {floor}층 {zone}구역 표시가 없음 → 한 단계 아래")
+    raise Locked(f"{floor}층 {zone}구역 표시가 어느 난이도에도 없음 ({'·'.join(n for n, _ in buttons)}) "
+                 f"→ {bot.snapshot('zone').name}")
+
+
+def _pick_zone(bot: Bot, floor: int, zone: int, m) -> None:
+    """찾은 구역 표시(m)를 누르고 진입 버튼 글자로 확인한다. 템플릿 파일이 없으면 find 가 이미 MissingTemplate."""
     ui = bot.ui
-    if difficulty:
-        pick_difficulty(bot, difficulty)
-    m = bot.find(f"zone_{floor}-{zone}")   # 템플릿 파일이 없으면 find 가 MissingTemplate
     if not m:
         # 아직 안 깬 보스 구역은 '1-3' 글자 없이 해골만, 앞 구역을 안 깬 구역은 사슬로 막혀 글자가 안 보인다 (2026-12-18
         # 피오드 매우 어려움·서리 계곡) → 이 캐릭터는 아직 못 도는 구역

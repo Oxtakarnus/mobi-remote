@@ -13,7 +13,7 @@ from .. import gamedata as gd, observed
 from ..bot import Bot
 from ..exceptions import CannotProceed, Locked, NotSeen, StepTimeout
 from . import black_hole
-from .dungeon import enter_from_dungeon_window, entry_lock, mission_button, play_field, select_zone
+from .dungeon import DIFFICULTIES, HIGHEST, enter_from_dungeon_window, entry_lock, mission_button, play_field, select_zone
 from .ui_text import has_word, read_button
 from .worldmap import go_to_place
 
@@ -64,17 +64,35 @@ def dungeon_once(bot: Bot, c: dict, again: bool = False, more=False) -> str:
         else:
             return enter_from_dungeon_window(bot, c["clear_timeout"], expect_cost=c["dungeon_cost"],
                                              again=retry_btn, retry=True)
+    highest = c["difficulty"] in ("", HIGHEST)
+    below = None
+    while True:
+        _open_dungeon_window(bot, c)
+        chosen = select_zone(bot, c["difficulty"], c["floor"], c["zone"], below=below)
+        try:
+            return enter_from_dungeon_window(bot, c["clear_timeout"], expect_cost=c["dungeon_cost"], again=retry_btn)
+        except Locked as e:
+            # 구역 표시는 있는데 임무 화면이 잠겼다고 한다 (입장 전이라 은동전은 그대로) — 최고 난이도로 돌 땐 한 단계 낮춰
+            # 다시. 임무 화면에서 던전 창으로 돌아가는 길은 확인 전이라 나와서 지도로 다시 연다
+            if not highest or chosen in ("", DIFFICULTIES[0]):
+                raise
+            bot.log.info(f"'{chosen}' {c['floor']}층 {c['zone']}구역은 아직 못 돎 ({e}) → 한 단계 낮춰 다시")
+            below = chosen
+            bot.to_main()
+
+
+def _open_dungeon_window(bot: Bot, c: dict) -> None:
+    """지도로 던전 입구까지 가서 일반 던전 창('던전' 탭)을 연다."""
+    ui = bot.ui
     m = go_to_place(bot, c["dungeon"], arrive=[ui["dungeon_tab_normal"], ui["dungeon_tab_deep"]],
                     timeout=c["travel_timeout"])
     bot.sleep(1, 1.5)
-    # 던전 창은 돌 수 있는 가장 어려운 단계로 열린다. 심층 던전이 있는 던전(피오드·룬다 제외)은
-    # '심층 던전' 탭으로 열리므로, 은동전 숙제는 반드시 '던전' 탭으로 바꾼다 (이후 구역 확인·입장 가격 확인으로 한 번 더 막는다)
+    # 심층 던전이 있는 던전(피오드·룬다 제외)은 '심층 던전' 탭으로 열리므로, 은동전 숙제는 반드시 '던전' 탭으로 바꾼다
+    # (이후 구역 확인·입장 가격 확인으로 한 번 더 막는다)
     if m.name == ui["dungeon_tab_deep"]:
         bot.click(ui["dungeon_tab_normal_off"], timeout=5)
         bot.wait(ui["dungeon_tab_normal"], timeout=5)
         bot.sleep(0.8, 1.2)
-    select_zone(bot, c["difficulty"], c["floor"], c["zone"])
-    return enter_from_dungeon_window(bot, c["clear_timeout"], expect_cost=c["dungeon_cost"], again=retry_btn)
 
 
 def field_once(bot: Bot, c: dict, again: bool = False, more: bool = False) -> str:

@@ -71,8 +71,89 @@ class SelectZoneTest(unittest.TestCase):
     def test_zone_not_shown_is_locked(self):
         bot = mock.MagicMock()
         bot.find.return_value = None  # 안 깬 보스 구역은 '1-3' 글자 없이 해골만
+        with mock.patch.object(ocr, "find_texts", return_value=texts(("어려움", 220, 200))):
+            with self.assertRaises(Locked):
+                dungeon.select_zone(bot, "어려움", 1, 3)
+
+
+ROW = texts(("일반", 100, 200), ("어려움", 220, 200), ("매우 어려움", 330, 200))
+
+
+class HighestTest(unittest.TestCase):
+    """최고 난이도: 어려운 것부터 눌러 정한 구역 표시가 있는 첫 난이도 (2026-12-20)."""
+
+    def run_highest(self, shown, row=ROW, below=None, difficulty="최고"):
+        """shown: 난이도 → 구역 표시가 있나. 누른 난이도 차례와 고른 난이도를 돌려준다."""
+        bot = mock.MagicMock()
+        clicked = []
+        pos = {(x, y): t for t, x, y in row}
+        bot.click.side_effect = lambda xy: clicked.append(pos[tuple(xy)])
+        bot.find.side_effect = lambda name: ("zone" if shown.get(clicked[-1]) else None) if clicked else None
+        with mock.patch.object(ocr, "find_texts", return_value=row), mock.patch.object(dungeon, "_pick_zone") as pz:
+            got = dungeon.select_zone(bot, difficulty, 1, 3, below=below)
+        return clicked, got, pz
+
+    def test_buttons_hardest_first(self):
+        with mock.patch.object(ocr, "find_texts", return_value=ROW):
+            self.assertEqual([n for n, _ in dungeon.difficulty_buttons(mock.MagicMock())], ["매우 어려움", "어려움", "일반"])
+
+    def test_steps_down_until_zone_shown(self):
+        clicked, got, pz = self.run_highest({"어려움": True, "일반": True})
+        self.assertEqual((clicked, got), (["매우 어려움", "어려움"], "어려움"))
+        pz.assert_called_once()
+
+    def test_empty_means_highest(self):
+        _, got, _ = self.run_highest({"매우 어려움": True}, difficulty="")
+        self.assertEqual(got, "매우 어려움")
+
+    def test_below_skips_harder(self):
+        # 임무 화면에서 '어려움' 이 잠겼다고 나와 다시 — 어려움 이상은 누르지 않는다
+        clicked, got, _ = self.run_highest({"매우 어려움": True, "어려움": True, "일반": True}, below="어려움")
+        self.assertEqual((clicked, got), (["일반"], "일반"))
+
+    def test_none_open_is_locked(self):
         with self.assertRaises(Locked):
-            dungeon.select_zone(bot, "", 1, 3)
+            self.run_highest({})
+
+    def test_nothing_below_easiest_is_locked(self):
+        with self.assertRaises(Locked):
+            self.run_highest({"일반": True}, below="일반")
+
+    def test_unread_buttons_use_window(self):
+        # 난이도 버튼을 못 읽으면 창에 열린 그대로
+        bot = mock.MagicMock()
+        with mock.patch.object(ocr, "find_texts", return_value=[]), mock.patch.object(dungeon, "_pick_zone") as pz:
+            self.assertEqual(dungeon.select_zone(bot, "최고", 1, 3), "")
+        bot.click.assert_not_called()
+        pz.assert_called_once()
+
+
+class SilverStepDownTest(unittest.TestCase):
+    def setUp(self):
+        self.c = {"dungeon": "피오드 던전", "difficulty": "최고", "floor": 1, "zone": 3, "clear_timeout": 1,
+                  "dungeon_cost": 20, "travel_timeout": 1}
+
+    def go(self, chosen, enter):
+        bot = mock.MagicMock()
+        with mock.patch.object(silver, "_open_dungeon_window") as opened, \
+                mock.patch.object(silver, "select_zone", side_effect=chosen) as sz, \
+                mock.patch.object(silver, "enter_from_dungeon_window", side_effect=enter):
+            return silver.dungeon_once(bot, self.c), sz, opened
+
+    def test_mission_lock_steps_down(self):
+        got, sz, opened = self.go(["매우 어려움", "어려움"], [Locked("매우 어려움 1층 2구역을 클리어해야"), "clear"])
+        self.assertEqual(got, "clear")
+        self.assertEqual(sz.call_args_list[1].kwargs["below"], "매우 어려움")
+        self.assertEqual(opened.call_count, 2)
+
+    def test_easiest_locked_passes(self):
+        with self.assertRaises(Locked):
+            self.go(["일반"], [Locked("잠김")])
+
+    def test_fixed_difficulty_does_not_step_down(self):
+        self.c["difficulty"] = "어려움"
+        with self.assertRaises(Locked):
+            self.go(["어려움"], [Locked("잠김")])
 
 
 class SilverPassTest(unittest.TestCase):
