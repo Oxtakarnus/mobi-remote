@@ -69,5 +69,34 @@ class SelectTest(unittest.TestCase):
             self.select("가나다", {}, selected=False)
 
 
+class StartButtonTest(unittest.TestCase):
+    """'게임 시작' 은 평소 주황, 키우기 모드 보상이 있으면 보라 — 둘 다 기다린다 (2026-12-21)."""
+
+    def test_waits_either_color(self):
+        ui = tomllib.loads((Path(__file__).parent.parent / "config.default.toml").read_text(encoding="utf-8"))["ui"]
+        bot = mock.MagicMock()
+        bot.ui = ui
+        bot.wait_packet.return_value = True
+        with mock.patch.object(login, "_auth_names", return_value=[]):
+            lg = login._Login(bot, {"login": {}}, None)
+        lg.press_start()
+        names = bot.wait_any.call_args.args[0]
+        self.assertEqual(set(names), {"charselect_start", "charselect_start_idle"})
+        for n in names:
+            self.assertTrue((Path(__file__).parent.parent / "templates" / f"{n}.png").exists(), n)
+        bot.key.assert_called_with("space")
+
+    def test_unknown_button_still_presses_space(self):
+        from mabi.exceptions import StepTimeout
+        bot = mock.MagicMock()
+        bot.ui = {"charselect_start": "a", "charselect_start_idle": "b", "main_hud": "m", "title_start": "t",
+                  "charselect_title": "c"}
+        bot.wait_any.side_effect = StepTimeout("모르는 버튼")
+        bot.wait_packet.return_value = True
+        with mock.patch.object(login, "_auth_names", return_value=[]):
+            login._Login(bot, {"login": {}}, None).press_start()
+        bot.key.assert_called_with("space")
+
+
 if __name__ == "__main__":
     unittest.main()

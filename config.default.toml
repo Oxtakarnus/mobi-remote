@@ -93,6 +93,7 @@ food_none = "hud_food_none"           # 배고픈데 음식이 없을 때 (빨�
 title_start = "title_start"           # 타이틀 화면 '게임 시작'
 charselect_title = "charselect_title" # 캐릭터 선택 화면 제목
 charselect_start = "charselect_start" # 캐릭터 선택 화면 '게임 시작'
+charselect_start_idle = "charselect_start_idle"  # 키우기 모드 보상이 있을 때 보라색 '게임 시작' (2026-12-21)
 menu_quit = "menu_quit"               # ESC 메뉴 우하단 '게임 종료'
 dialog_to_charselect = "dialog_to_charselect"  # 종료 창의 '캐릭터 선택 화면으로'
 popup_closers = ["popup_close", "popup_today_hide", "confirm_green"]

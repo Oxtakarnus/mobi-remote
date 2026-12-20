@@ -587,7 +587,13 @@ class _Login:
         """'게임 시작'(Space)을 누르고, 눌리지 않았으면 다시 (3번까지). (패킷 자리 mark, 누른 시각 t0)."""
         global _last_login
         bot = self.bot
-        bot.wait(self.ui["charselect_start"], timeout=10)
+        # 버튼은 화면이 다 떴나 기다리는 데만 쓴다 — 눌렸는지는 아래 패킷·선택 화면으로 본다. 키우기 모드로 받을 보상이
+        # 있으면 버튼이 보라색이다 (위에 '키우기 모드로 획득한 보상이 있습니다' 말풍선, 2026-12-21). 처음 보는 모양이어도
+        # Space 는 게임 시작 단축키라 누르고 결과로 확인한다
+        try:
+            bot.wait_any([self.ui["charselect_start"], self.ui["charselect_start_idle"]], timeout=10)
+        except StepTimeout:
+            bot.log.warning(f"'게임 시작' 버튼 모양을 모름 → Space 로 눌러 봄 ({bot.snapshot('charselect_start').name})")
         mark = bot.packets.mark()
         bot.key("space")  # '게임 시작' 단축키. 클릭보다 확실하다
         t0 = _last_login = time.monotonic()

@@ -57,6 +57,14 @@
       50
     ]
   },
+  "charselect_start_idle": {
+    "roi": [
+      890,
+      985,
+      140,
+      50
+    ]
+  },
   "charselect_title": {
     "roi": [
       75,
