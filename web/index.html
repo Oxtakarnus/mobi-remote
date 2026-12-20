@@ -371,7 +371,7 @@
         <h3>숙제 기본값 <small>캐릭터 탭에서 따로 정하지 않은 캐릭터에 적용</small></h3>
         <dl class="kv dl-kv">
           <dt>사냥터</dt><dd><select id="dl-field-runs"></select> 회 · <select id="dl-field"></select> <span class="muted" id="dl-follow-field"></span></dd>
-          <dt>남은 은동전 던전</dt><dd><select id="dl-dungeon"></select> <select id="dl-floor"></select> <span class="muted" id="dl-follow-dungeon"></span></dd>
+          <dt>남은 은동전 던전</dt><dd><select id="dl-dungeon"></select> <select id="dl-difficulty" title="최고 = 그 층·구역이 열린 가장 높은 난이도"></select> <select id="dl-floor"></select> <span class="muted" id="dl-follow-dungeon"></span></dd>
           <dt>일요일 요일 던전</dt><dd><select id="dl-sunday"></select> <span class="muted" id="dl-follow-sunday"></span></dd>
         </dl>
         <div class="row"><span class="spacer"></span><span id="dl-save-msg" class="muted"></span>
@@ -448,8 +448,8 @@
         <div class="row ab-row">
           <span class="muted ab-lab">캐릭터</span><select id="wg-char" class="sel-char"></select>
           <span class="muted ab-gap ab-lab">던전</span><select id="wg-dungeon" class="sel-place"></select>
-          <select id="wg-difficulty" class="sel-level" title="최고 = 그 구역이 열린 가장 높은 난이도 · 심층 = 심층 던전 탭"></select>
-          <select id="wg-zone" class="sel-mode" title="층-구역"></select>
+          <span class="muted ab-gap ab-lab">난이도</span><select id="wg-difficulty" class="sel-level" title="최고 = 그 구역이 열린 가장 높은 난이도 · 심층 = 심층 던전 탭"></select>
+          <span class="muted ab-gap ab-lab">구역</span><select id="wg-zone" class="sel-mode" title="층-구역"></select>
           <span class="spacer"></span>
           <button class="btn" id="wg-queue" title="지금 고른 대로 작업 큐에 담습니다 (재생을 눌러야 진행)">목표</button>
           <button class="btn btn-primary" id="wg-start" title="지금 바로 시작 — 진행 중인 작업이 있으면 뒤로 미루고 먼저 합니다">시작</button></div>
@@ -813,7 +813,7 @@
     </div>
     <dl class="kv ch-kv">
       <dt>사냥터</dt><dd><select id="ch-e-field"></select> <select id="ch-e-runs"></select></dd>
-      <dt>남은 은동전</dt><dd><select id="ch-e-dungeon"></select> <select id="ch-e-floor"></select></dd>
+      <dt>남은 은동전</dt><dd><select id="ch-e-dungeon"></select> <select id="ch-e-difficulty" title="최고 = 그 층·구역이 열린 가장 높은 난이도"></select> <select id="ch-e-floor"></select></dd>
       <dt>검은 구멍</dt><dd><label class="chk"><input type="checkbox" id="ch-e-bh"> 돌기</label></dd>
       <dt>아르바이트</dt><dd><label class="chk"><input type="checkbox" id="ch-e-arb"> 진행하기</label></dd>
       <dt title="어비스·레이드·드릴 전투 중 게이지가 차면 씁니다. 처음엔 어비스·레이드 탭의 기본값 — 여기서 바꾸면 이 캐릭터만 따로">궁극기·팔라딘</dt><dd><label class="chk"><input type="checkbox" id="ch-e-ult"> 궁극기</label>

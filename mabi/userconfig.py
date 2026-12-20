@@ -62,7 +62,7 @@ def silver_defaults(d) -> dict:
     """은동전 숙제 공통값 (캐릭터별로 따로 정하지 않은 캐릭터가 따르는 값). d 는 doc() 또는 load_config 결과."""
     s = d["silver"]
     return {"field": str(s["field"]), "field_runs": int(s["field_runs"]), "dungeon": str(s["dungeon"]),
-            "floor": int(s["floor"])}
+            "floor": int(s["floor"]), "difficulty": str(s.get("difficulty") or "최고")}  # "" 도 최고 (tasks.dungeon.HIGHEST)
 
 
 def places(d, kind: str) -> list[str]:

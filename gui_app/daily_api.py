@@ -38,6 +38,9 @@ REMOTE_KEY_LABELS = {"stop_key": "일시정지 키", "dye_key": "염색 도우�
                      "enhance_key": "각인 강화 키", "free_draw_key": "무료 상품 키"}
 
 # 반복 종류 → (제목, 장소 칸 = config [종류] 의 키·카드 칸). 둘 다 mabi.tasks.<종류>.repeat 를 같은 틀로 돌린다
+# 은동전 던전 난이도 칸 (mabi.tasks.dungeon.HIGHEST + DIFFICULTIES)
+SILVER_LEVELS = ("최고", "일반", "어려움", "매우 어려움")
+
 # 스레드·카드 종류 → 로그 탭 (레이드는 어비스 탭, 날개 매크로는 숙제 탭 기타 숙제에 있다)
 TAB_OF = {"daily": "daily", "abyss": "abyss", "raid": "abyss", "wing": "daily"}
 
@@ -498,8 +501,8 @@ class DailyApi:
         sun_by = doc["weekday_dungeon"].get("sunday_by_slot", {})
         return {
             "chars": [{**c, **{k: v for k, v in dict(by.get(str(c["slot"]), {})).items()
-                               if k in ("field_runs", "dungeon", "floor")}} for c in chars],
-            "follow": {"field": follow("field", "field_runs"), "dungeon": follow("dungeon", "floor"),
+                               if k in ("field_runs", "dungeon", "floor", "difficulty")}} for c in chars],
+            "follow": {"field": follow("field", "field_runs"), "dungeon": follow("dungeon", "floor", "difficulty"),
                        "sunday": sum(str(c["slot"]) not in sun_by for c in chars), "total": len(chars)},
             "sunday": CharsApi._sunday(doc), "sundays": list(SUNDAY_CHOICES),
             "silver": {k: v for k, v in userconfig.silver_defaults(doc).items() if k != "field"},
@@ -529,6 +532,8 @@ class DailyApi:
                     s[k] = int(sv[k])
             if sv.get("dungeon"):
                 s["dungeon"] = sv["dungeon"]
+            if sv.get("difficulty") in SILVER_LEVELS:
+                s["difficulty"] = sv["difficulty"]
             if v.get("field"):
                 s["field"] = v["field"]
             if v.get("sunday") in SUNDAY_CHOICES:

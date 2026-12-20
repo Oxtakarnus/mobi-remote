@@ -1,7 +1,7 @@
 """캐릭터 탭(web/daily.js 의 캐릭터 부분)이 부르는 파이썬 쪽 (mm.chars.*). Api 가 이 클래스를 섞어 쓴다.
 
 캐릭터별 설정은 엔진이 읽는 config.toml 에 그대로 쓴다:
-- [silver.by_slot.N]  field · field_runs · dungeon · floor · black_hole_in_field
+- [silver.by_slot.N]  field · field_runs · dungeon · floor · difficulty · black_hole_in_field
 - [run.skip_by_slot]  "N" = ["black_hole"]   (검은 구멍 끄기 — 사냥터 안 검은 구멍도 같이 끈다)
 - [weekday_dungeon.sunday_by_slot]  "N" = "골드"   (일요일 요일 던전 — 임무 게시판에서 고를 던전)
 - [arbeit] slots   (켠 캐릭터 슬롯 목록 — 기본은 아무도 안 함)
@@ -27,7 +27,7 @@ from mabi.whoami import Characters
 
 log = logging.getLogger("mabi")
 
-MANAGED = ("field", "field_runs", "dungeon", "floor", "black_hole_in_field")  # 이 탭이 다루는 by_slot 키 (나머지는 손대지 않는다)
+MANAGED = ("field", "field_runs", "dungeon", "floor", "difficulty", "black_hole_in_field")  # 이 탭이 다루는 by_slot 키 (나머지는 손대지 않는다)
 FLOORS = {int(k): v for k, v in gd.labels()["floors"].items()}
 
 
@@ -158,6 +158,7 @@ class CharsApi:
                 "slot": c["slot"], "name": c["name"],
                 "field": str(o.get("field", defaults["field"])), "field_runs": int(o.get("field_runs", defaults["field_runs"])),
                 "dungeon": str(o.get("dungeon", defaults["dungeon"])), "floor": int(o.get("floor", defaults["floor"])),
+                "difficulty": str(o.get("difficulty") or defaults["difficulty"]),
                 "black_hole": "black_hole" not in list(skip.get(k, [])),
                 "sunday": str(sun_by.get(k, defaults["sunday"])),
                 "arbeit": c["slot"] in arb_slots,
@@ -174,7 +175,7 @@ class CharsApi:
 
     # ---- 저장 ----
     def chars_save(self, chars: list) -> dict:
-        """chars: [{slot, name, field, field_runs, dungeon, floor, black_hole, sunday, arbeit, ultimate, paladin,
+        """chars: [{slot, name, field, field_runs, dungeon, floor, difficulty, black_hole, sunday, arbeit, ultimate, paladin,
         ultimate_boss_only, paladin_boss_only}] — 화면에 보이는 실제 값."""
         slots = [int(c["slot"]) for c in chars]
         if len(set(slots)) != len(slots):
@@ -221,7 +222,7 @@ class CharsApi:
 
     @staticmethod
     def _write_by_slot(s, overs: dict) -> None:
-        # 표를 지우고 새로 만들면 붙은 주석이 날아가므로 제자리에서 고친다. 이 탭이 모르는 키(difficulty, zone 등)는 둔다
+        # 표를 지우고 새로 만들면 붙은 주석이 날아가므로 제자리에서 고친다. 이 탭이 모르는 키(zone 등)는 둔다
         if "by_slot" not in s:
             s["by_slot"] = tomlkit.table(is_super_table=True)
         by = s["by_slot"]

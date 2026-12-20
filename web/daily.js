@@ -560,6 +560,7 @@ qRegisterKind('daily', { amount: dailyAmount });
 /* ── 설정 ── */
 
 const FIELD_RUNS = [0, 1, 2, 3, 4, 5];  // 사냥터 출장 횟수 (캐릭터 탭 설정 창도 같이 쓴다)
+const SILVER_LEVELS = ['최고', '일반', '어려움', '매우 어려움'];  // 은동전 던전 난이도 (캐릭터 탭도 같이 쓴다)
 
 function paintDailySettings() {
   const s = dl.settings;
@@ -567,6 +568,7 @@ function paintDailySettings() {
   $('#dl-field').innerHTML = selectOptions(s.fields, s.field);
   $('#dl-dungeon').innerHTML = selectOptions(s.dungeons, s.silver.dungeon);
   $('#dl-floor').innerHTML = selectOptions(Object.entries(mm.labels.floors || {}), s.silver.floor);
+  $('#dl-difficulty').innerHTML = selectOptions(SILVER_LEVELS, s.silver.difficulty || '최고');
   const f = s.follow || {};
   const fol = (n) => (f.total ? n + '명 적용' : '');
   $('#dl-follow-field').textContent = fol(f.field);
@@ -578,7 +580,8 @@ function paintDailySettings() {
 
 function collectDailySettings() {
   return {
-    silver: { field_runs: Number($('#dl-field-runs').value), dungeon: $('#dl-dungeon').value, floor: Number($('#dl-floor').value) },
+    silver: { field_runs: Number($('#dl-field-runs').value), dungeon: $('#dl-dungeon').value, floor: Number($('#dl-floor').value),
+      difficulty: $('#dl-difficulty').value },
     field: $('#dl-field').value,
     sunday: $('#dl-sunday').value,
   };

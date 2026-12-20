@@ -22,7 +22,7 @@ function floorText(n) {
 function tagsOf(c) {
   const t = [];
   t.push(c.field_runs > 0 ? '<span>' + esc(c.field) + ' ' + c.field_runs + '회</span>' : '<span class="off">사냥터 안 감</span>');
-  t.push(c.dungeon ? '<span>' + esc(c.dungeon) + ' ' + esc(floorText(c.floor)) + '</span>' : '<span class="off">던전 안 감</span>');
+  t.push(c.dungeon ? '<span>' + esc(c.dungeon) + ' ' + esc(c.difficulty || '최고') + ' ' + esc(floorText(c.floor)) + '</span>' : '<span class="off">던전 안 감</span>');
   t.push(c.black_hole ? '<span>검은 구멍</span>' : '<span class="off">검은 구멍 안 감</span>');
   if (c.arbeit) t.push('<span>아르바이트</span>');
   if (c.ultimate) t.push('<span>궁극기' + (c.ultimate_boss_only ? '(보스)' : '') + '</span>');
@@ -87,6 +87,7 @@ function openEdit(slot) {
   $('#ch-e-runs').innerHTML = selectOptions(FIELD_RUNS.map((r) => [r, r === 0 ? '안 감' : r + '회']), e.field_runs);
   $('#ch-e-dungeon').innerHTML = selectOptions([['', '던전 안 감'], ...d.dungeons], e.dungeon);
   $('#ch-e-floor').innerHTML = selectOptions(Object.entries(d.floors), e.floor);
+  $('#ch-e-difficulty').innerHTML = selectOptions(SILVER_LEVELS, e.difficulty || '최고');
   $('#ch-e-bh').checked = e.black_hole !== false;
   $('#ch-e-sun').innerHTML = selectOptions(d.sundays, e.sunday);
   $('#ch-e-arb').checked = !!e.arbeit;
@@ -112,6 +113,7 @@ function paintEditArt() {
 function syncEditFields() {
   $('#ch-e-field').disabled = $('#ch-e-runs').value === '0';
   $('#ch-e-floor').disabled = $('#ch-e-dungeon').value === '';
+  $('#ch-e-difficulty').disabled = $('#ch-e-floor').disabled;
 }
 
 /** 설정 창의 값을 숙제 기본값으로 채운다 (저장은 따로). 아르바이트·보스전은 기본값이 없어 그대로 둔다 */
@@ -121,6 +123,7 @@ function resetEdit() {
   $('#ch-e-runs').value = String(d.field_runs);
   $('#ch-e-dungeon').value = d.dungeon;
   $('#ch-e-floor').value = String(d.floor);
+  $('#ch-e-difficulty').value = d.difficulty || '최고';
   $('#ch-e-bh').checked = d.black_hole !== false;
   $('#ch-e-sun').value = d.sunday;
   syncEditFields();
@@ -134,7 +137,7 @@ async function resetAll() {
   if (!ok) return;
   const d = ch.data.defaults;
   if (await saveCharList(ch.data.chars.map((c) => ({
-    ...c, field: d.field, field_runs: d.field_runs, dungeon: d.dungeon, floor: d.floor,
+    ...c, field: d.field, field_runs: d.field_runs, dungeon: d.dungeon, floor: d.floor, difficulty: d.difficulty,
     black_hole: d.black_hole !== false, sunday: d.sunday,
   })))) toast('모든 캐릭터를 기본값으로 되돌렸습니다', '', 'ok');
 }
@@ -148,7 +151,7 @@ function collectEdit() {
   return {
     slot: ch.edit.slot, name: $('#ch-e-name').value.trim(),
     field: $('#ch-e-field').value, field_runs: Number($('#ch-e-runs').value),
-    dungeon: $('#ch-e-dungeon').value, floor: Number($('#ch-e-floor').value),
+    dungeon: $('#ch-e-dungeon').value, floor: Number($('#ch-e-floor').value), difficulty: $('#ch-e-difficulty').value,
     black_hole: $('#ch-e-bh').checked,
     arbeit: $('#ch-e-arb').checked,
     ultimate: $('#ch-e-ult').checked, paladin: $('#ch-e-pal').checked,
@@ -159,7 +162,7 @@ function collectEdit() {
 
 async function saveCharList(list) {
   const r = await mm.chars.save(list.map((c) => ({
-    slot: c.slot, name: c.name, field: c.field, field_runs: c.field_runs, dungeon: c.dungeon, floor: c.floor,
+    slot: c.slot, name: c.name, field: c.field, field_runs: c.field_runs, dungeon: c.dungeon, floor: c.floor, difficulty: c.difficulty,
     black_hole: c.black_hole, arbeit: !!c.arbeit, sunday: c.sunday, ultimate: !!c.ultimate, paladin: !!c.paladin,
     ultimate_boss_only: !!c.ultimate_boss_only, paladin_boss_only: !!c.paladin_boss_only,
   })));

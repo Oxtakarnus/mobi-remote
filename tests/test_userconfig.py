@@ -89,12 +89,26 @@ class HelpersTest(unittest.TestCase):
     def test_silver_places_fkey(self):
         d = {"silver": {"field": "평원", "field_runs": "3", "dungeon": "던전", "floor": 2},
              "places": {"가": {"index": 0}, "나": {"index": 1}, "다": {"index": 2}}}
-        self.assertEqual(userconfig.silver_defaults(d), {"field": "평원", "field_runs": 3, "dungeon": "던전", "floor": 2})
+        self.assertEqual(userconfig.silver_defaults(d), {"field": "평원", "field_runs": 3, "dungeon": "던전", "floor": 2,
+                                                         "difficulty": "최고"})  # 없거나 "" 면 최고
+        d["silver"]["difficulty"] = "어려움"
+        self.assertEqual(userconfig.silver_defaults(d)["difficulty"], "어려움")
         self.assertEqual(userconfig.places(d, "dungeon"), ["가", "나"])
         self.assertEqual(userconfig.places(d, "field"), ["다"])
         self.assertTrue(userconfig.is_fkey("F12"))
         self.assertFalse(userconfig.is_fkey("f13"))
         self.assertFalse(userconfig.is_fkey("a"))
+
+
+class SilverDifficultySlotTest(unittest.TestCase):
+    """캐릭터 탭이 은동전 난이도를 캐릭터별로 쓰고 지운다 (2026-12-20 — 안 고르면 의도와 다른 난이도로 돌았다)."""
+
+    def test_write_by_slot(self):
+        import tomlkit
+        from gui_app.chars_api import CharsApi
+        s = tomlkit.parse('[by_slot.1]\ndifficulty = "어려움"\nzone = 2\n[by_slot.2]\ndifficulty = "일반"\n')
+        CharsApi._write_by_slot(s, {"1": {}, "2": {"difficulty": "매우 어려움"}})
+        self.assertEqual(s.unwrap(), {"by_slot": {"1": {"zone": 2}, "2": {"difficulty": "매우 어려움"}}})
 
 
 if __name__ == "__main__":
