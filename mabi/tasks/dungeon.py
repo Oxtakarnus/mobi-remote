@@ -71,19 +71,23 @@ def entry_lock(bot: Bot) -> str | None:
     return None
 
 
-def select_zone(bot: Bot, difficulty: str, floor: int, zone: int, below: str | None = None) -> str:
+def select_zone(bot: Bot, difficulty: str, floor: int, zone: int, below: str | None = None, deep: bool = False) -> str:
     """일반 던전 창에서 난이도와 층-구역을 고르고, 진입 버튼 글자로 확인한다. 고른 난이도를 돌려준다.
     difficulty 가 최고("" 도 같음)면 보이는 난이도를 어려운 것부터 눌러 그 구역 표시가 있는 첫 난이도 — below 가 있으면
     그보다 낮은 것만 (임무 화면에서 잠겼다고 나와 한 단계 낮춰 다시 할 때). 난이도 버튼을 못 읽으면 창에 열린 그대로 ("").
-    그 난이도 버튼이나 구역 표시가 없으면 (이 캐릭터가 아직 못 도는 곳) Locked."""
+    그 난이도 버튼이나 구역 표시가 없으면 (이 캐릭터가 아직 못 도는 곳) Locked. deep: 심층 던전 탭 (구역 이름 D1-3 —
+    같은 구역 그림이 맞는다, 진입 버튼은 '심층 2층 3구역 진입') — 난이도가 하나뿐이라 버튼은 안 누르고 "" 를 돌려준다."""
+    if deep:
+        _pick_zone(bot, floor, zone, bot.find(f"zone_{floor}-{zone}"), deep)
+        return ""
     if difficulty in ("", HIGHEST):
-        return _select_highest(bot, floor, zone, below)
+        return _select_highest(bot, floor, zone, below, deep)
     pick_difficulty(bot, difficulty)
-    _pick_zone(bot, floor, zone, bot.find(f"zone_{floor}-{zone}"))
+    _pick_zone(bot, floor, zone, bot.find(f"zone_{floor}-{zone}"), deep)
     return difficulty
 
 
-def _select_highest(bot: Bot, floor: int, zone: int, below: str | None) -> str:
+def _select_highest(bot: Bot, floor: int, zone: int, below: str | None, deep: bool = False) -> str:
     buttons = difficulty_buttons(bot)
     if below is not None:
         buttons = [(n, xy) for n, xy in buttons if DIFFICULTIES.index(n) < DIFFICULTIES.index(below)]
@@ -91,7 +95,7 @@ def _select_highest(bot: Bot, floor: int, zone: int, below: str | None) -> str:
             raise Locked(f"'{below}' 보다 낮은 난이도에서도 {floor}층 {zone}구역을 못 돎")
     elif not buttons:
         bot.log.warning(f"난이도 버튼을 못 읽음, 창에 열린 난이도로 → {bot.snapshot('difficulty').name}")
-        _pick_zone(bot, floor, zone, bot.find(f"zone_{floor}-{zone}"))
+        _pick_zone(bot, floor, zone, bot.find(f"zone_{floor}-{zone}"), deep)
         return ""
     for name, xy in buttons:
         bot.click(xy)
@@ -99,14 +103,14 @@ def _select_highest(bot: Bot, floor: int, zone: int, below: str | None) -> str:
         m = bot.find(f"zone_{floor}-{zone}")
         if m:
             bot.log.info(f"난이도 '{name}' 에서 {floor}층 {zone}구역이 열림")
-            _pick_zone(bot, floor, zone, m)
+            _pick_zone(bot, floor, zone, m, deep)
             return name
         bot.log.info(f"난이도 '{name}' 에선 {floor}층 {zone}구역 표시가 없음 → 한 단계 아래")
     raise Locked(f"{floor}층 {zone}구역 표시가 어느 난이도에도 없음 ({'·'.join(n for n, _ in buttons)}) "
                  f"→ {bot.snapshot('zone').name}")
 
 
-def _pick_zone(bot: Bot, floor: int, zone: int, m) -> None:
+def _pick_zone(bot: Bot, floor: int, zone: int, m, deep: bool = False) -> None:
     """찾은 구역 표시(m)를 누르고 진입 버튼 글자로 확인한다. 템플릿 파일이 없으면 find 가 이미 MissingTemplate."""
     ui = bot.ui
     if not m:
@@ -118,8 +122,8 @@ def _pick_zone(bot: Bot, floor: int, zone: int, m) -> None:
     want = f"{floor}층 {zone}구역"
     _, win, ko = read_button(bot.frame(), ui["enter_button_region"])
     text = ko or win
-    if has_word(gd.text("dungeon_deep"), win, ko):  # 심층 던전이 있는 던전은 창이 심층 탭으로 열린다. 은동전 숙제가 심층으로 들어가면 안 된다
-        raise CannotProceed(f"심층 던전 구역이 선택됨: 버튼 '{text}' → {bot.snapshot('zone').name}")
+    if has_word(gd.text("dungeon_deep"), win, ko) != deep:  # 심층 던전이 있는 던전은 창이 심층 탭으로 열린다. 은동전 숙제가 심층으로 들어가면 안 된다
+        raise CannotProceed(f"{'일반' if deep else '심층'} 던전 구역이 선택됨: 버튼 '{text}' → {bot.snapshot('zone').name}")
     if not has_word(want, win, ko):
         raise CannotProceed(f"구역 선택 확인 실패: 버튼 '{text}' / '{win}' (기대 '{want}') → {bot.snapshot('zone').name}")
     bot.log.info(f"구역 선택: {text}")

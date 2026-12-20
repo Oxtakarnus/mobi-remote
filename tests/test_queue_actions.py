@@ -261,6 +261,9 @@ class LogChannelTest(unittest.TestCase):
         self.assertEqual(self.ch("work-queue", "abyss"), "abyss")  # 어비스 카드의 화면 설정 맞추기
         self.assertEqual(self.ch("work-queue", "action"), "all")
         self.assertEqual(self.ch("queue-f12"), "all")
+        self.assertEqual(self.ch("raid"), "abyss")
+        self.assertEqual(self.ch("wing"), "daily")  # 날개 매크로는 기타 숙제
+        self.assertEqual(self.ch("work-queue", "wing"), "daily")
 
 
 if __name__ == "__main__":

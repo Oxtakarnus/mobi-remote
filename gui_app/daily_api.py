@@ -30,7 +30,7 @@ log = logging.getLogger("mabi")
 BUSY = {"daily": "일일 숙제가 도는 중입니다", "scan": "캐릭터 자동 설정이 도는 중입니다",
         "abyss": "어비스 반복이 도는 중입니다", "raid": "레이드 반복이 도는 중입니다",
         "display": "화면 설정 작업 중입니다", "enhance": "각인 강화 반복이 도는 중입니다",
-        "free_draw": "무료 상품 갱신이 도는 중입니다",
+        "free_draw": "무료 상품 갱신이 도는 중입니다", "wing": "날개 매크로를 거는 중입니다",
         "restart": "게임을 다시 켜는 중입니다", "char": "카드 캐릭터를 맞추는 중입니다"}
 
 # 리모콘 단축키 ([game] 설정 이름 → 오류 문구에 쓰는 이름) — mabi.keys.REMOTE_KEYS 와 같은 순서
@@ -38,7 +38,10 @@ REMOTE_KEY_LABELS = {"stop_key": "일시정지 키", "dye_key": "염색 도우�
                      "enhance_key": "각인 강화 키", "free_draw_key": "무료 상품 키"}
 
 # 반복 종류 → (제목, 장소 칸 = config [종류] 의 키·카드 칸). 둘 다 mabi.tasks.<종류>.repeat 를 같은 틀로 돌린다
-REPEATS = {"abyss": ("어비스", "dungeon"), "raid": ("레이드", "raid")}
+# 스레드·카드 종류 → 로그 탭 (레이드는 어비스 탭, 날개 매크로는 숙제 탭 기타 숙제에 있다)
+TAB_OF = {"daily": "daily", "abyss": "abyss", "raid": "abyss", "wing": "daily"}
+
+REPEATS = {"abyss": ("어비스", "dungeon"), "raid": ("레이드", "raid"), "wing": ("날개 매크로", "dungeon")}
 
 
 @dataclass
@@ -79,14 +82,11 @@ class DailyApi:
         """이 로그 줄이 어느 탭 것인가. 남긴 스레드로 본다 — 숙제·어비스 스레드는 그대로, 작업 큐 스레드는 그때 돌던 카드
         (화면 설정 맞추기 등). 그 밖(F12 감시, 화면 설정 되돌리기 …)은 둘 다."""
         name = record.threadName or ""
-        if name in ("daily", "abyss", "raid"):
-            return "abyss" if name == "raid" else name  # 레이드는 어비스 탭에 같이 있다
         q = getattr(self, "queue", None)
         if name == "work-queue" and q:
             cur = q.current()
-            if cur and cur.get("kind") in ("daily", "abyss", "raid"):
-                return "abyss" if cur["kind"] == "raid" else cur["kind"]
-        return "all"
+            name = (cur or {}).get("kind") or ""
+        return TAB_OF.get(name, "all")
 
     # ---- 상태 ----
     def daily_state(self) -> dict:
@@ -163,7 +163,7 @@ class DailyApi:
             return BUSY["daily"]
         if self._alive_now(getattr(self, "_scan_thread", None)):
             return BUSY["scan"]
-        for owner in ("abyss", "raid"):
+        for owner in REPEATS:
             if self._alive(self._rep(owner).thread):
                 return BUSY[owner]
         if self._alive(self._display_thread):  # 큐 끝의 화면 설정 되돌리기 — 잠깐 기다려 본다
@@ -411,6 +411,9 @@ class DailyApi:
             a["skip_scenes"] = v.get("skip_scenes") is True  # 연출은 항상 스킵 (없으면 끔 — 뒤에서 돌 수 있게)
             if kind == "abyss":  # 파티원 퇴장 시 나감 — 어비스 함께하기만 (없으면 끔)
                 a["member_leave"] = v.get("member_leave") is True
+            if kind == "wing":  # 날개 매크로: 층·구역 (난이도 '심층' = 심층 던전 탭)
+                a["floor"] = min(2, max(1, int(v.get("floor") or 1)))
+                a["zone"] = min(3, max(1, int(v.get("zone") or 1)))
             a["party_role"] = v.get("party_role") if v.get("party_role") in ("leader", "member") else ""  # 고정 파티
             userconfig.save(self.paths, doc)
         event({"type": "start"})

@@ -14,6 +14,8 @@ FIELDS = ["id", "via", "name", "label", "recipe", "target", "status", "note",
           "slot", "dungeon", "difficulty", "minutes", "revive", "mode",  # mode: solo 혼자하기 · party 함께하기
           # 레이드 반복 카드 (kind='raid' — 어비스와 같고 장소 칸만 raid). 빠지면 다시 켰을 때 '레이드 None'
           "raid",
+          # 날개 매크로 카드 (kind='wing' — 어비스 카드 틀에 층·구역)
+          "floor", "zone",
           # 어비스 카드의 고정 파티 역할(partyRole: leader·member)과 함께하기 파티원 퇴장 시 나감(memberLeave).
           # 빠지면 다시 켰을 때 고정 파티 카드가 우연한 만남 함께하기로 돈다
           "partyRole", "memberLeave",

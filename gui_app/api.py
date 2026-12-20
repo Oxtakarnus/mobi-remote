@@ -74,7 +74,7 @@ EXEC_WAIT = 120  # 작업 큐 명령이 화면 명령을 기다리는 상한 (�
 CFG_KEYS = {"askFacilityLevelMismatch": bool, "alterWorksFolded": bool, "queueFolded": bool,
             "dyeNudge": bool, "closeToTray": bool, "npcapNoAsk": bool,
             "hwPane": str, "optPane": str, "autoInterval": str, "fieldBoss": dict,
-            "weekend": dict, "dressroom": dict, "picks": dict, "freeDraw": dict}
+            "weekend": dict, "dressroom": dict, "picks": dict, "freeDraw": dict, "wing": dict}
 # 별표를 달 수 있는 목록 (레거시 favorites.js). 악보는 재생목록이 곧 즐겨찾기라 없다
 FAV_LISTS = ("craft", "alter", "gather", "items", "facial", "behaviour")
 

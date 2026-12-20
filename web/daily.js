@@ -29,6 +29,7 @@ async function loadDaily() {
   paintPick('bd', 'bdChars');
   paintWeekend();
   paintFreeDraw();
+  paintWing();
   paintDailyRunning(dl.st.running);
   paintDailySettings();
 }
@@ -257,6 +258,41 @@ function startEnhance() {
   toast('각인 강화 반복 시작', '성공할 때까지 Space · ' + stopKey() + ' = 일시정지', 'ok');
   qStartNow({ kind: 'enhance', label: '각인 강화 반복' }, false);
 }
+
+/* 기타 숙제 — 날개 매크로 (일반·심층 던전에 자동 재도전으로 들어가는 것까지). 실행은 어비스 반복과 같은 틀
+ * (gui_app/queue_api.py WingKind → mabi/tasks/wing.py). 고른 것은 settings 의 wing 으로 기억한다 */
+const WING_LEVELS = ['최고', '일반', '어려움', '매우 어려움', '심층'];
+const WING_ZONES = ['1-1', '1-2', '1-3', '2-1', '2-2', '2-3'];
+
+function paintWing() {
+  const w = pref('wing', {});
+  $('#wg-char').innerHTML = charOptions(dl.st.chars || [], w.slot || 0, '지금 접속한 캐릭터');
+  $('#wg-dungeon').innerHTML = selectOptions((dl.settings && dl.settings.dungeons) || [], w.dungeon);
+  $('#wg-difficulty').innerHTML = selectOptions(WING_LEVELS, w.difficulty || '최고');
+  $('#wg-zone').innerHTML = selectOptions(WING_ZONES, w.zone || '1-3');
+}
+
+function wingSpec() {
+  const sel = $('#wg-char');
+  const slot = Number(sel.value) || 0;
+  const name = slot ? sel.options[sel.selectedIndex].textContent.replace(/^\d+\.\s*/, '') : '';
+  const [floor, zone] = $('#wg-zone').value.split('-').map(Number);
+  if (!$('#wg-dungeon').value) { toast('던전을 고르세요', '', 'bad'); return null; }
+  return { kind: 'wing', label: '날개 매크로 · ' + (name || '지금 캐릭터'), slot, dungeon: $('#wg-dungeon').value,
+    difficulty: $('#wg-difficulty').value, floor, zone, runs: 0, minutes: 0 };
+}
+
+function saveWing() {
+  setPref('wing', { slot: Number($('#wg-char').value) || 0, dungeon: $('#wg-dungeon').value,
+    difficulty: $('#wg-difficulty').value, zone: $('#wg-zone').value });
+}
+
+const wingAmount = (x) => x.dungeon + ' ' + (x.difficulty || '최고') + ' ' + x.floor + '-' + x.zone;
+
+qRegisterKind('wing', {
+  amount: (x) => wingAmount(x),
+  doneToast: (x) => ['날개 매크로 시작함', x.label + ' · ' + wingAmount(x)],
+});
 
 qRegisterKind('enhance', { amount: () => '성공할 때까지' });
 
@@ -951,6 +987,8 @@ bindStartQueue('dr', drillSpec, startHomework);
 bindPick('mq', 'mainQuestChars');
 bindStartQueue('mq', mainQuestSpec, startHomework);
 $('#en-start').addEventListener('click', startEnhance);
+['char', 'dungeon', 'difficulty', 'zone'].forEach((k) => $('#wg-' + k).addEventListener('change', saveWing));
+bindStartQueue('wg', wingSpec, (it) => qStart(it, { title: '날개 매크로 시작', hint: stopKey() + ' = 멈춤', busy: '이미 날개 매크로를 거는 중입니다' }));
 $('#fd-start').addEventListener('click', startFreeDraw);
 ['#fd-type', '#fd-costume', '#fd-part', '#fd-min', '#fd-color', '#fd-limit'].forEach((s) => $(s).addEventListener('change', freeDrawPick));
 $('#fd-add').addEventListener('click', () => {

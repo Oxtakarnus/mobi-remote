@@ -325,6 +325,10 @@ class AbyssKind(Kind):
         v["bar"] = [clears, runs] if runs else [int(secs), int(minutes * 60)] if minutes else None
         return v
 
+    def extra(self, it) -> dict:
+        """종류마다 더 넘기는 칸 (날개 매크로의 층·구역)."""
+        return {}
+
     def run(self, q, it):
         api = self.api
         # 멈췄다 다시 돌 때는 이미 돈 판·시간을 빼고 남은 만큼만
@@ -363,7 +367,7 @@ class AbyssKind(Kind):
             "runs": runs, "minutes": minutes, "revive": it.get("revive") is not False,
             "party_role": it.get("partyRole") or "", "member_leave": it.get("memberLeave") is True,
             "skip_scenes": it.get("skipScenes") is True,
-            "interface": fit and not q.session.get("iface")}, on_event)
+            "interface": fit and not q.session.get("iface"), **self.extra(it)}, on_event)
         t.join()
         q.patch(it["id"], {"doneRuns": int(it.get("doneRuns") or 0) + last["clears"],
                            "doneSecs": float(it.get("doneSecs") or 0) + last["secs"], "prog": {}})
@@ -390,6 +394,32 @@ class RaidKind(AbyssKind):
     """레이드 반복 (혼자하기) — 어비스 카드와 같은 틀, 장소 칸이 raid."""
     STAGE = {"entry": "입장", "sail": "출항", "play": "진행 중", "clear": "클리어", "repair": "장비 수리"}
     KIND = "raid"
+
+
+class WingKind(AbyssKind):
+    """날개 매크로 — 던전에 자동 재도전으로 들어가는 것까지 (mabi.tasks.wing). 판 수·시간은 없고 그 뒤 반복은 게임 몫."""
+    STAGE = {"entry": "입장", "play": "시작함"}
+    KIND = "wing"
+
+    @classmethod
+    def detail(cls, x) -> str:
+        return f"{x.get('dungeon')} {x.get('difficulty') or '최고'} {x.get('floor')}-{x.get('zone')}"
+
+    def cuttable(self, it) -> bool:
+        return True
+
+    def where(self, it) -> str:
+        return ""
+
+    def view(self, it):
+        v = Kind.view(self, it)
+        stage = self.STAGE.get((it.get("prog") or {}).get("stage"), "")
+        if stage:
+            v["now"] = stage
+        return v
+
+    def extra(self, it) -> dict:
+        return {"floor": it.get("floor"), "zone": it.get("zone")}
 
 
 class GoalKind(Kind):
@@ -726,7 +756,7 @@ class QueueApi:
         emit = lambda ch, v: self._emit(ch, v)  # noqa: E731 — 창은 나중에 붙는다
         self._q_pending_ask: dict | None = None
         self.queue = WorkQueue(self.cd.queue_file, self.cd.history_file, emit,
-                               {"daily": DailyKind(self), "abyss": AbyssKind(self), "raid": RaidKind(self), "goal": GoalKind(self),
+                               {"daily": DailyKind(self), "abyss": AbyssKind(self), "raid": RaidKind(self), "wing": WingKind(self), "goal": GoalKind(self),
                                 "action": ActionKind(self), "enhance": EnhanceKind(self), "free_draw": FreeDrawKind(self), "restart": RestartKind(self)},
                                on_drained=self._q_drained, pause_note=self._q_pause_note,
                                snap=self._q_snap, on_report=self._q_report)
