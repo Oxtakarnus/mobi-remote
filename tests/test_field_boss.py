@@ -57,6 +57,8 @@ class WindowTest(unittest.TestCase):
         c = fb.choices("드로흐에넴", "매우 어려움")
         self.assertEqual(c["bosses"][:2], ["페리", "크라브바흐"])
         self.assertEqual(c["difficulties"]["토르모그"], ["일반", "어려움"])
+        self.assertEqual(c["difficulties"]["아에라칸"], ["일반", "어려움"])  # 2026-12-17 패치, 목록 7번째
+        self.assertEqual(c["bosses"].index("아에라칸"), 6)
         self.assertEqual(c["difficulties"]["페리"], ["일반", "어려움", "매우 어려움"])
         self.assertIn(c["boss"], c["bosses"])
         from mabi import gamedata as gd
@@ -315,6 +317,14 @@ class FightOutsideTest(unittest.TestCase):
                 mock.patch.object(fb, "fight", return_value=False), mock.patch.object(fb, "leave"):
             out = fb.run(mock.Mock(), {"field_boss": {"boss": "보스", "difficulty": "어려움"}})
         self.assertIn("성장 가이드", out)
+
+
+class AbyssListRegionTest(unittest.TestCase):
+    def test_reaches_bottom(self):
+        # 2026-12-21 시즌3 어비스 셋이 목록 위에 들어와 시즌2 셋(흩어진 물길 등)이 y 680~1020 으로 밀렸다
+        from mabi import gamedata as gd
+        x, y, w, h = gd.region("abyss_list")
+        self.assertGreaterEqual(y + h, 1040)
 
 
 if __name__ == "__main__":
