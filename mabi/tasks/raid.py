@@ -132,8 +132,7 @@ def open_entry(bot: Bot, raid: str, difficulty: str = "", at: str = "", solo: bo
         now = entry.read(bot)
     entry.set_tab(bot, solo, "raid", now)
     if difficulty:
-        ui_text.click(bot, difficulty, gd.region("raid_difficulty"), what=f"난이도 '{difficulty}'", shot="raid",
-                      chosen=entry.difficulty_chosen)
+        entry.pick_level(bot, difficulty, "raid_difficulty", "raid")
     if not solo:
         entry.chance_on(bot)  # 탭 앞에서 읽은 창(now)은 막 뜨는 중이었을 수 있어 스위치 켜짐은 새로 읽는다
 

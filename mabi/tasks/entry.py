@@ -151,6 +151,29 @@ def difficulty_chosen(frame, items, hit) -> bool:
     return [(x, y) for _, x, y in items if red_at(x, y)] == [tuple(hit[1:])]
 
 
+def pick_level(bot: Bot, want: str, region_key: str, shot: str) -> str:
+    """입장 창 난이도 want 를 누른다 (이미 골라져 있으면 그대로). 창에 want 가 없으면 (그 던전·레이드에 없거나 아직 안
+    열린 난이도) 그보다 낮은 것 중 가장 높은 난이도로 — '매우 어려움2' 를 골랐는데 새 어비스가 어려움까지면 어려움
+    (사용자 2026-12-21). 그것도 없으면 want 로 찾다가 NotSeen. 실제로 누른 (고른) 난이도를 돌려준다."""
+    region = gd.region(region_key)
+    rank = gd.level_rank(want)
+    for _ in range(4):
+        items = find_texts(bot.frame(), region)
+        names = [t for t, _, _ in items]
+        if any(nospace(t) == nospace(want) for t in names):
+            break
+        lower = [(gd.level_rank(t), t) for t in names
+                 if rank is not None and gd.level_rank(t) is not None and gd.level_rank(t) < rank]
+        if lower:
+            got = max(lower)[1]
+            bot.log.info(f"난이도 '{want}' 가 없음 (보이는 것 {names}) → 가장 높은 '{got}'")
+            want = got
+            break
+        bot.sleep(1.0, 1.4)
+    ui_text.click(bot, want, region, what=f"난이도 '{want}'", shot=shot, chosen=difficulty_chosen)
+    return want
+
+
 def set_tab(bot: Bot, solo: bool, shot: str, now: Entry | None = None) -> bool:
     """탭 글자를 찾아 혼자하기(solo) 또는 함께하기를 누른다 — 누르기만 하고 바뀌었나는 보지 않는다 (입장 결과로 안다).
     누르면 True. now: 탭을 누르기 전에 읽은 입장 창 — '우연한 만남' 이 보이면 이미 함께하기라 함께하기는 누르지 않는다

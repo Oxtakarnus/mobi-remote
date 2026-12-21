@@ -141,11 +141,38 @@ def abyss_names() -> tuple[str, ...]:
 
 
 def abysses(now: dt.datetime | None = None, mode: str = "solo") -> dict[str, list[str]]:
-    """이번 주 어비스 던전 → 그 방식(solo 혼자하기 · party 함께하기)으로 열린 난이도."""
+    """이번 주 어비스 던전 → 그 방식(solo 혼자하기 · party 함께하기)으로 열린 난이도.
+    순서는 게임 어비스 목록처럼 시즌 번호가 큰 것(새 시즌)부터, 같은 시즌끼리는 일정 표 순서 (2026-12-21)."""
     c = content()["abyss"]
     out: dict[str, list[str]] = {}
     for row in _this_week(c["schedule"], now):
         for name, opened in row["dungeons"]:
             opened = set(opened.split(","))
             out[name] = [x["name"] for x in c["dungeons"][name]["difficulties"] if x[mode] and x["raw"] in opened]
-    return out
+    order = list(out)
+    return {n: out[n] for n in sorted(order, key=lambda n: (-abyss_season(n), order.index(n)))}
+
+
+def abyss_season(name: str) -> int:
+    """어비스 던전의 시즌 번호 — 게임 어비스 목록의 '시즌2·시즌3' 묶음 (게임 데이터 AbyssDungeonGroup). 모르면 0."""
+    return int(content()["abyss"]["dungeons"].get(name, {}).get("number") or 0)
+
+
+def abyss_label(name: str) -> str:
+    """고르는 칸에 보일 글자 — '시즌3 · 해저에 버려진 신전'. 시즌 번호가 없으면 이름만."""
+    n = abyss_season(name)
+    return f"시즌{n} · {name}" if n else name
+
+
+_LEVELS = ("솔로", "입문", "일반", "어려움", "매우 어려움", "매우 어려움2")
+
+
+def level_rank(name: str) -> int | None:
+    """난이도 이름의 높낮이 (클수록 어렵다). 지옥N 은 매우 어려움2 위로 N 순서. 모르는 이름은 None."""
+    n = str(name).replace(" ", "")
+    for i, x in enumerate(_LEVELS):
+        if n == x.replace(" ", ""):
+            return i
+    if n.startswith("지옥") and n[2:].isdigit():
+        return len(_LEVELS) + int(n[2:])
+    return None

@@ -166,8 +166,14 @@ def _kept(bot: Bot):
 
 
 def picked(cfg: dict, kind: str) -> dict:
-    """이번에 돌 것 — [kind] 칸(어비스·레이드 탭 설정)에 [weekend.kind] 칸(주간 숙제 탭에서 고른 것)을 덮는다."""
-    return {**cfg[kind], **cfg["weekend"][kind], "slot": 0, "minutes": 0}
+    """이번에 돌 것 — [kind] 칸(어비스·레이드 탭 설정)에 [weekend.kind] 칸(주간 숙제 탭에서 고른 것)을 덮는다.
+    고른 던전·레이드가 이번 주에 없으면 (지난주에 고른 화이트 서큐버스 등) 이번 주 첫 것으로."""
+    out = {**cfg[kind], **cfg["weekend"][kind], "slot": 0, "minutes": 0}
+    place = KINDS[kind][1]
+    now = list(gd.abysses(mode="solo" if out.get("mode") == "solo" else "party")) if kind == "abyss" else list(raid.raids())
+    if now and out.get(place) not in (*now, ALL_ABYSS):
+        out[place] = now[0]
+    return out
 
 
 def plan(pick: dict, kind: str, runs: int) -> list[tuple[str, int]]:
@@ -296,15 +302,17 @@ def run_raid(bot: Bot, cfg: dict) -> str:
 
 def choices(cfg: dict) -> dict:
     """주간 숙제 탭 '주간 어비스·레이드' 칸이 고를 수 있는 것 — 이번 주 어비스(방식마다 열린 난이도)·레이드, 기본값([weekend]).
-    어비스가 둘 이상이면 맨 끝에 '모든 어비스' — 난이도는 모든 어비스에 열린 것만."""
+    어비스가 둘 이상이면 맨 끝에 '모든 어비스' — 난이도는 어느 어비스에라도 열린 것 (그 어비스에 없는 난이도면 들어갈 때
+    그보다 낮은 것 중 가장 높은 것으로 — entry.pick_level, 2026-12-21)."""
     def with_all(by: dict) -> dict:
         if len(by) < 2:
             return by
-        first, *rest = by.values()
-        return {**by, ALL_ABYSS: [x for x in first if all(x in r for r in rest)]}
+        seen = {x for r in by.values() for x in r}
+        return {**by, ALL_ABYSS: sorted(seen, key=lambda x: gd.level_rank(x) if gd.level_rank(x) is not None else 99)}
 
     return {"abyss": {m: with_all(gd.abysses(mode=m)) for m in ("party", "solo")},
             "raids": raid.raids(),
+            "labels": {n: gd.abyss_label(n) for n in gd.abysses()},
             "pick": {k: {key: cfg["weekend"][k].get(key) for key in (KINDS[k][1], "difficulty", "mode")} for k in KINDS},
             "runs": {k: int(cfg["weekend"][k].get("runs") or 1) for k in KINDS},
             "notNow": not_now()}

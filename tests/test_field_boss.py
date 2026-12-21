@@ -55,10 +55,12 @@ class WindowTest(unittest.TestCase):
     def test_choices_for_screen(self):
         # 화면 칸은 이 목록만 그린다 — 보스마다 고를 수 있는 난이도 수가 다르다
         c = fb.choices("드로흐에넴", "매우 어려움")
-        self.assertEqual(c["bosses"][:2], ["페리", "크라브바흐"])
+        self.assertEqual(c["bosses"][:2], ["아에라칸", "앙그르바한"])  # 화면 칸은 새 보스부터 (2026-12-21)
+        self.assertEqual(c["bosses"][-1], "페리")
         self.assertEqual(c["difficulties"]["토르모그"], ["일반", "어려움"])
         self.assertEqual(c["difficulties"]["아에라칸"], ["일반", "어려움"])  # 2026-12-17 패치, 목록 7번째
-        self.assertEqual(c["bosses"].index("아에라칸"), 6)
+        from mabi import gamedata as gd
+        self.assertEqual(list(gd.field_bosses()).index("아에라칸"), 6)  # 누르는 칸은 게임 목록 순서 그대로
         self.assertEqual(c["difficulties"]["페리"], ["일반", "어려움", "매우 어려움"])
         self.assertIn(c["boss"], c["bosses"])
         from mabi import gamedata as gd

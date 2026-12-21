@@ -294,8 +294,7 @@ def open_entry(bot: Bot, dungeon: str, difficulty: str = "", _moved: int = 0, at
         now = entry.read(bot)
     entry.set_tab(bot, solo, "abyss", now)
     if difficulty:
-        ui_text.click(bot, difficulty, gd.region("abyss_difficulty"), what=f"난이도 '{difficulty}'", shot="abyss",
-                      chosen=entry.difficulty_chosen)
+        entry.pick_level(bot, difficulty, "abyss_difficulty", "abyss")
     # 버튼: '이동하기' 면 입구로 가서 다시. 입장하기거나 못 읽었으면 그대로 (입장하기 결과로 안다)
     # 탭 앞에서 읽은 창(now)은 막 뜨는 중이었을 수 있어 스위치 켜짐은 새로 읽는다
     e = None

@@ -50,7 +50,7 @@ def choices(boss: str, difficulty: str) -> dict:
     """화면(필드 보스 칸)이 고를 수 있는 것 — 보스 목록, 보스마다 고를 수 있는 난이도,
     기본값(화면에서 아직 고른 적이 없을 때 — 부르는 쪽이 config.default.toml [field_boss] 에서 준다)."""
     bosses = gd.field_bosses()
-    return {"bosses": list(bosses), "difficulties": bosses,
+    return {"bosses": list(bosses)[::-1], "difficulties": bosses,  # 새로 나온 보스(게임 목록 아래)부터
             "boss": boss, "difficulty": difficulty}
 
 

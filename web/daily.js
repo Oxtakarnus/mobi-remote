@@ -487,18 +487,32 @@ function paintWeekend() {
   $('#wk-ab-on').checked = on.abyss !== false;
   $('#wk-rd-on').checked = on.raid !== false;
   paintWeekendOn();
+  // 기억해 둔 것이 이번 주에 없어 (지난 레이드 등) 다른 걸 보여 줬으면 보이는 것으로 다시 기억
+  if ((saved.raid && saved.raid.raid !== $('#wk-rd-raid').value) ||
+      (saved.abyss && saved.abyss.dungeon !== $('#wk-ab-dungeon').value)) weekendPick();
 }
 
-/** 고를 난이도 — want 가 목록에 없으면 설정 기본값, 그것도 없으면 맨 앞 (가장 높은 것으로 올리지 않는다 — 어비스 함께하기는 지옥4 까지 있다) */
+/** 난이도 높낮이 (mabi/gamedata.level_rank 와 같은 표) — 모르면 -1 */
+function levelRank(name) {
+  const n = String(name || '').replace(/ /g, ''), i = ['솔로', '입문', '일반', '어려움', '매우어려움', '매우어려움2'].indexOf(n);
+  const h = /^지옥(\d+)$/.exec(n);
+  return i >= 0 ? i : h ? 6 + Number(h[1]) : -1;
+}
+
+/** 고를 난이도 — want 가 목록에 없으면 그보다 낮은 것 중 가장 높은 것 (들어갈 때와 같은 규칙), 그것도 없으면 설정 기본값·맨 앞 */
 function weekendLevel(list, want, fallback) {
+  if (!list.includes(want) && levelRank(want) >= 0) {
+    const lower = list.filter((x) => levelRank(x) >= 0 && levelRank(x) < levelRank(want));
+    if (lower.length) return lower.reduce((a, b) => (levelRank(b) > levelRank(a) ? b : a));
+  }
   return list.includes(want) ? want : list.includes(fallback) ? fallback : list[0];
 }
 
 /* 어비스 던전·난이도 칸 — 방식(함께하기·혼자하기)마다 열린 난이도가 다르다 */
 function paintWeekendAbyss(want, wantLevel) {
   const by = dl.wk.abyss[$('#wk-ab-mode').value] || {};
-  const list = Object.keys(by);
-  $('#wk-ab-dungeon').innerHTML = selectOptions(list, list.includes(want) ? want : list[0]);
+  const list = Object.keys(by), labels = dl.wk.labels || {};
+  $('#wk-ab-dungeon').innerHTML = selectOptions(list.map((n) => [n, labels[n] || n]), list.includes(want) ? want : list[0]);
   const levels = by[$('#wk-ab-dungeon').value] || [];
   $('#wk-ab-level').innerHTML = selectOptions(levels, weekendLevel(levels, wantLevel, dl.wk.pick.abyss.difficulty));
 }

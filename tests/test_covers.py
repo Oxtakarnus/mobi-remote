@@ -197,6 +197,7 @@ class OpenEntryTest(unittest.TestCase):
                 mock.patch.object(mod.entry, "read", read), \
                 mock.patch.object(mod.entry, "set_tab") as tab, \
                 mock.patch.object(mod.ui_text, "click") as click, \
+                mock.patch.object(mod.entry, "find_texts", return_value=[("매우 어려움2", 960, 300)]), \
                 mock.patch.object(mod.entry, "chance_on") as on:
             mod.open_entry(bot, "어딘가", "매우 어려움2", at="entry", solo=solo, **kw)
         self.assertIs(click.call_args.kwargs["chosen"], entry.difficulty_chosen)

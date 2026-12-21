@@ -261,12 +261,12 @@ ORIG_REPEAT = weekend._repeat
 
 
 class ConfigTest(unittest.TestCase):
-    def test_choices_all_abyss(self):  # 맨 끝에 '모든 어비스' — 난이도는 모든 어비스에 열린 것만
+    def test_choices_all_abyss(self):  # 맨 끝에 '모든 어비스' — 난이도는 어느 어비스에라도 열린 것 (2026-12-21)
         week = {"허상의 정박지": ["어려움", "지옥1"], "광기의 동굴": ["어려움"]}
         with mock.patch.object(weekend.gd, "abysses", return_value=week), mock.patch.object(weekend.raid, "raids", return_value={}):
             c = weekend.choices(CFG)["abyss"]["party"]
         self.assertEqual(list(c)[-1], weekend.ALL_ABYSS)
-        self.assertEqual(c[weekend.ALL_ABYSS], ["어려움"])
+        self.assertEqual(c[weekend.ALL_ABYSS], ["어려움", "지옥1"])
 
     def test_picked_overrides_repeat_section(self):
         a = weekend.picked(CFG, "abyss")

@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 
 import tomlkit
 
+from mabi import gamedata as gd
 from mabi import keys as gkeys
 from mabi import paths as mpaths
 from mabi import profile as prof
@@ -316,7 +317,7 @@ class DailyApi:
         return {"dungeon": a["dungeon"], "difficulty": a.get("difficulty") or self._rep_default("abyss", "difficulty"),
                 "runs": int(a["runs"]),
                 "slot": int(a["slot"]), "chars": [{"slot": c["slot"], "name": c["name"]} for c in prof.chars(self.paths)],
-                "minutes": float(a["minutes"]), "dungeons": abyss.dungeons(), "frontOnly": list(abyss.FRONT_ONLY),
+                "minutes": float(a["minutes"]), "dungeons": [[n, gd.abyss_label(n)] for n in abyss.dungeons()], "frontOnly": list(abyss.FRONT_ONLY),
                 "revive": bool(a["revive"]), "mode": a.get("mode") or self._rep_default("abyss", "mode"),
                 "memberLeave": bool(a.get("member_leave")), "skipScenes": bool(a.get("skip_scenes")),
                 "partyRole": a.get("party_role") or "",
