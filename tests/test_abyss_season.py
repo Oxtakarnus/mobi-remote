@@ -33,6 +33,12 @@ class LevelRankTest(unittest.TestCase):
         self.assertEqual(gd.level_rank("매우어려움"), gd.level_rank("매우 어려움"))
         self.assertIsNone(gd.level_rank("최고"))
 
+    def test_widen(self):
+        # 아직 안 연 새 시즌도 매우 어려움2 까지 고를 수 있다 (들어갈 때 낮춘다)
+        by = gd.widen({"새": ["입문", "어려움"], "옛": ["입문", "매우 어려움2", "매우 어려움"]})
+        self.assertEqual(by["새"], ["입문", "어려움", "매우 어려움", "매우 어려움2"])
+        self.assertEqual(by["새"], by["옛"])
+
 
 def run_pick(want, seen):
     bot = mock.MagicMock()

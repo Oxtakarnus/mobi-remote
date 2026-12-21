@@ -42,9 +42,9 @@ def dungeons(now=None) -> list[str]:
 
 
 def difficulties(dungeon: str | None = None, mode: str = "solo") -> list[str]:
-    """그 던전(없으면 이번 주 첫 던전)의 이번 주 열린 난이도. mode: solo 혼자하기 · party 함께하기."""
-    by = gd.abysses(mode=mode)
-    return list(by.get(dungeon) or next(iter(by.values()), []))
+    """어비스 탭 난이도 칸 — 이번 주 어느 어비스에라도 열린 난이도 (gd.widen). dungeon 은 예전 호출 모양 때문에 남김.
+    mode: solo 혼자하기 · party 함께하기."""
+    return gd.all_levels(gd.abysses(mode=mode))
 
 # 게임을 앞에 두고만 도는 던전 — 패턴 이동(WASD 를 누른 채)이 있어 뒤에서 돌면 창을 가져오느라 늦는다 (AbyssRepeat.setup)
 FRONT_ONLY = ("흩어진 물길",)

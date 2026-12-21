@@ -255,7 +255,7 @@ class Commands:
         ab, rd = self.api.daily_abyssSettings(), self.api.daily_raidSettings()
         return {"chars": [{"slot": c["slot"], "name": c["name"]} for c in prof.chars(self.api.paths)],
                 "daily": [{"id": k, "name": v[0]} for k, v in TASKS.items()],
-                "abyss": {"solo": gd.abysses(mode="solo"), "party": gd.abysses(mode="party"),
+                "abyss": {"solo": gd.widen(gd.abysses(mode="solo")), "party": gd.widen(gd.abysses(mode="party")),
                           "default": {k: ab[k] for k in ("dungeon", "difficulty", "mode", "slot")}},
                 "raid": {"difficulties": rd["difficulties"],
                          "default": {k: rd[k] for k in ("raid", "difficulty", "mode", "slot")}},
@@ -349,7 +349,7 @@ class Commands:
         where = str(a.get(place) or "").strip()
         if kind == "abyss":
             from mabi import gamedata as gd
-            table = gd.abysses(mode=mode or settings.get("mode") or "solo")
+            table = gd.widen(gd.abysses(mode=mode or settings.get("mode") or "solo"))
         else:
             table = settings["difficulties"]
         if where not in table:

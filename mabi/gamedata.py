@@ -167,6 +167,20 @@ def abyss_label(name: str) -> str:
 _LEVELS = ("솔로", "입문", "일반", "어려움", "매우 어려움", "매우 어려움2")
 
 
+def all_levels(by: dict[str, list[str]]) -> list[str]:
+    """이번 주 어느 던전·레이드에라도 있는 난이도를 낮은 것부터 (고르는 칸에 쓴다)."""
+    seen = {x for r in by.values() for x in r}
+    return sorted(seen, key=lambda x: (level_rank(x) is None, level_rank(x) or 0))
+
+
+def widen(by: dict[str, list[str]]) -> dict[str, list[str]]:
+    """던전·레이드마다 고를 수 있는 난이도 = 이번 주 전체 난이도 (all_levels). 그 던전에 없는 난이도를 고르면 들어갈 때
+    그보다 낮은 것 중 가장 높은 것으로 (entry.pick_level) — 아직 안 연 새 시즌도 매우 어려움2 로 골라 두면 어려움으로
+    (사용자 2026-12-21)."""
+    levels = all_levels(by)
+    return {k: list(levels) for k in by}
+
+
 def level_rank(name: str) -> int | None:
     """난이도 이름의 높낮이 (클수록 어렵다). 지옥N 은 매우 어려움2 위로 N 순서. 모르는 이름은 None."""
     n = str(name).replace(" ", "")

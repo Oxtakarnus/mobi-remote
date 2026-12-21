@@ -321,7 +321,7 @@ class DailyApi:
                 "revive": bool(a["revive"]), "mode": a.get("mode") or self._rep_default("abyss", "mode"),
                 "memberLeave": bool(a.get("member_leave")), "skipScenes": bool(a.get("skip_scenes")),
                 "partyRole": a.get("party_role") or "",
-                "difficulties": abyss.difficulties(),
+                "difficulties": abyss.difficulties(mode="solo" if a.get("mode") == "solo" else "party"),
                 "running": self._alive_now(self._rep("abyss").thread)}
 
     # ---- 궁극기·팔라딘 기본값 (어비스·레이드 탭) — 캐릭터 탭에서 따로 정하지 않은 캐릭터에 ----
@@ -366,7 +366,7 @@ class DailyApi:
     def daily_raidSettings(self) -> dict:  # noqa: N802
         from mabi.tasks import raid
         r = load_config(self.paths)["raid"]
-        raids = raid.raids()
+        raids = gd.widen(raid.raids())
         return {"raid": r["raid"], "difficulty": r.get("difficulty") or self._rep_default("raid", "difficulty"),
                 "slot": int(r["slot"]),
                 "runs": int(r["runs"]), "minutes": float(r["minutes"]), "revive": bool(r["revive"]),
