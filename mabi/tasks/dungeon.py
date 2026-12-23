@@ -76,8 +76,9 @@ def select_zone(bot: Bot, difficulty: str, floor: int, zone: int, below: str | N
     difficulty 가 최고("" 도 같음)면 보이는 난이도를 어려운 것부터 눌러 그 구역 표시가 있는 첫 난이도 — below 가 있으면
     그보다 낮은 것만 (임무 화면에서 잠겼다고 나와 한 단계 낮춰 다시 할 때). 난이도 버튼을 못 읽으면 창에 열린 그대로 ("").
     그 난이도 버튼이나 구역 표시가 없으면 (이 캐릭터가 아직 못 도는 곳) Locked. deep: 심층 던전 탭 (구역 이름 D1-3 —
-    같은 구역 그림이 맞는다, 진입 버튼은 '심층 2층 3구역 진입') — 난이도가 하나뿐이라 버튼은 안 누르고 "" 를 돌려준다."""
+    같은 구역 그림이 맞는다, 진입 버튼은 '심층 2층 3구역 진입') — 일반 심층(deep_plain)으로 두고 "" 를 돌려준다."""
     if deep:
+        deep_plain(bot)
         _pick_zone(bot, floor, zone, bot.find(f"zone_{floor}-{zone}"), deep)
         return ""
     if difficulty in ("", HIGHEST):
@@ -85,6 +86,27 @@ def select_zone(bot: Bot, difficulty: str, floor: int, zone: int, below: str | N
     pick_difficulty(bot, difficulty)
     _pick_zone(bot, floor, zone, bot.find(f"zone_{floor}-{zone}"), deep)
     return difficulty
+
+
+def deep_very_hard(bot: Bot) -> bool:
+    """심층 던전 창이 '매우 어려움'(그 주 고난도 심층 — 공물 퀘스트가 가는 곳)으로 선택돼 있나. 공물 숙제와 같은 그림."""
+    return bot.exists(bot.cfg["tribute"]["very_hard"])
+
+
+def deep_plain(bot: Bot) -> None:
+    """심층 던전 탭을 일반 심층('어려움')으로 둔다. 심층 탭은 대개 난이도가 하나지만, 그 주 고난도 심층이 열린 던전은
+    '어려움'·'매우 어려움' 버튼이 나오고 창이 '매우 어려움' 으로 열린다 (2026-12-21 페론 고분 D2-1). 리모콘의 심층은
+    일반 심층이다 (사용자 2026-12-23) — 매우 어려움이면 '어려움' 을 누르고, 그래도 매우 어려움이면 멈춘다."""
+    if not deep_very_hard(bot):
+        return
+    hit = next((xy for name, xy in difficulty_buttons(bot) if name == DIFFICULTIES[1]), None)
+    if hit is None:
+        raise CannotProceed(f"심층 던전 창이 '매우 어려움' 인데 '어려움' 버튼이 안 보임 → {bot.snapshot('deep_plain').name}")
+    bot.log.info("심층 던전 창이 '매우 어려움'(고난도 심층)으로 열림 → '어려움' 으로 바꿈")
+    bot.click(hit)
+    bot.sleep(0.8, 1.2)
+    if deep_very_hard(bot):
+        raise CannotProceed(f"'어려움' 을 눌러도 심층 '매우 어려움' 그대로 → {bot.snapshot('deep_plain').name}")
 
 
 def _select_highest(bot: Bot, floor: int, zone: int, below: str | None, deep: bool = False) -> str:

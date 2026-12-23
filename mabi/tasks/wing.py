@@ -18,7 +18,7 @@ from .space import wait_dungeon
 from .ui_text import has_word, read_button
 from .worldmap import go_to_place
 
-DEEP = "심층"  # 난이도 칸의 심층 던전 (심층 탭은 난이도가 하나뿐)
+DEEP = "심층"  # 난이도 칸의 심층 던전 (일반 심층 — 고난도 '매우 어려움' 이 열린 던전도 '어려움' 으로, dungeon.deep_plain)
 CHOICES = [HIGHEST, *DIFFICULTIES, DEEP]  # 카드 난이도 칸
 SWITCH_DX = 88  # '자동 재도전' 글자 가운데 → 왼쪽 스위치 가운데 (1920 기준, 2026-12-20 서리 계곡·페론 고분 심층 실측)
 

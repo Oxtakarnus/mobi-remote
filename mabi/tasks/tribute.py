@@ -11,7 +11,7 @@ from .. import gamedata as gd, observed, situation
 from ..bot import Bot
 from ..exceptions import CannotProceed, NotSeen, StepTimeout
 from .arrival import travel
-from .dungeon import enter_from_dungeon_window
+from .dungeon import deep_very_hard, enter_from_dungeon_window
 from . import ui_text
 from .questwin import open_tab, questwin_buttons
 from .steps import list_views, with_retries
@@ -101,7 +101,7 @@ def verify(bot: Bot, cfg: dict) -> bool:
 def run(bot: Bot, cfg: dict) -> str:
     c = cfg["tribute"]
     # 심층 던전 창(매우 어려움)이 이미 열려 있으면 (이동 뒤 끊긴 채 다시 켬 등) 퀘스트 창을 건너뛰고 거기서 입장한다
-    ready = situation.dungeon_tab(bot) == "deep" and bot.exists(c["very_hard"])
+    ready = situation.dungeon_tab(bot) == "deep" and deep_very_hard(bot)
     if ready:
         bot.log.info("심층 던전 창(매우 어려움)이 이미 열려 있음 → 바로 입장")
     else:

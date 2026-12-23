@@ -71,12 +71,30 @@ class SweepOffTest(unittest.TestCase):
 
 class DeepZoneTest(unittest.TestCase):
     def test_deep_skips_difficulty(self):
-        # 심층 탭은 난이도가 하나뿐 — 버튼을 읽거나 누르지 않고 바로 구역
+        # 심층 탭에 난이도가 하나뿐 (매우 어려움 아님) — 버튼을 읽거나 누르지 않고 바로 구역
         bot = mock.MagicMock()
+        bot.exists.return_value = False
         with mock.patch.object(dungeon, "difficulty_buttons") as db, mock.patch.object(dungeon, "_pick_zone") as pz:
             self.assertEqual(dungeon.select_zone(bot, "최고", 2, 3, deep=True), "")
         db.assert_not_called()
         self.assertIs(pz.call_args.args[-1], True)
+
+    def test_deep_very_hard_to_plain(self):
+        # 그 주 고난도 심층이 열린 던전은 창이 '매우 어려움' 으로 열린다 → '어려움' 을 눌러 일반 심층으로
+        bot = mock.MagicMock()
+        bot.exists.side_effect = [True, False]
+        with mock.patch.object(dungeon, "difficulty_buttons", return_value=[("매우 어려움", (230, 198)), ("어려움", (88, 198))]),                 mock.patch.object(dungeon, "_pick_zone") as pz:
+            self.assertEqual(dungeon.select_zone(bot, "최고", 2, 1, deep=True), "")
+        bot.click.assert_called_once_with((88, 198))
+        pz.assert_called_once()
+
+    def test_deep_very_hard_stuck(self):
+        for exists, buttons in (([True, True], [("어려움", (88, 198))]), ([True], [("매우 어려움", (230, 198))])):
+            bot = mock.MagicMock()
+            bot.exists.side_effect = exists
+            with mock.patch.object(dungeon, "difficulty_buttons", return_value=buttons),                     mock.patch.object(dungeon, "_pick_zone") as pz, self.assertRaises(CannotProceed):
+                dungeon.select_zone(bot, "최고", 2, 1, deep=True)
+            pz.assert_not_called()
 
 
 def make_start(difficulty="최고", floor=1, zone=3):
