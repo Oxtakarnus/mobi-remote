@@ -12,9 +12,8 @@ from ..bot import Bot
 from ..exceptions import CannotProceed, Locked, NotSeen, StepTimeout
 from ..place import DUNGEON, place
 from . import exits
-from .dungeon import DIFFICULTIES, HIGHEST, entry_lock, select_zone
+from .dungeon import DIFFICULTIES, HIGHEST, entry_lock, select_zone, wait_entered
 from .repeat import Repeat
-from .space import wait_dungeon
 from .ui_text import has_word, read_button
 from .worldmap import go_to_place
 
@@ -153,8 +152,7 @@ class WingStart(Repeat):
         bot.log.info(f"날개 매크로 입장: {self.target()} ({chosen or ('심층' if deep else '창에 열린 난이도')}) — 날개 {price}")
         bot.step("wing_enter", "날개 매크로 입장")
         bot.key("space")
-        state = wait_dungeon(bot, lambda s: s == "InProgress", bot.cfg["timing"]["loading"], interval=2)
-        if state == "" or (state is None and place(bot).kind != DUNGEON):
+        if wait_entered(bot) is None and place(bot).kind != DUNGEON:  # 신호를 모를 땐 맵으로
             raise StepTimeout(f"날개 매크로 입장 확인 실패 → {bot.snapshot('wing_in').name}")
         self.stat["clears"] = 1  # 시작함 (카드 진행 줄)
         self.emit(stage="play", clears=1)

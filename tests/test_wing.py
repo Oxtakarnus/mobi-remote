@@ -117,7 +117,7 @@ class LoopTest(unittest.TestCase):
                 mock.patch.object(wing, "entry_lock", side_effect=locks), \
                 mock.patch.object(wing, "sweep_off") as so, mock.patch.object(wing, "retry_on") as ro, \
                 mock.patch.object(wing, "read_button", return_value=button), \
-                mock.patch.object(wing, "wait_dungeon", return_value="InProgress"), \
+                mock.patch.object(wing, "wait_entered", return_value="InProgress"), \
                 mock.patch.object(wing.exits, "leave_instance"):
             w.loop("")
         return ow, sz, so, ro

@@ -217,16 +217,22 @@ def play_dungeon(bot: Bot, clear_timeout: float, extra_loot: int = 0, again: str
         bot.scene_skip = prev
 
 
-def _play_dungeon(bot: Bot, clear_timeout: float, extra_loot: int, again: str | None) -> str:
+def wait_entered(bot: Bot) -> str | None:
+    """'입장하기' 뒤 던전이 진행 중이 될 때까지. "InProgress", 모르면 None (화면으로 판단할 것), 못 들어갔으면 StepTimeout.
+    진행 신호를 못 봤어도 던전 맵에 와 있으면 들어간 것으로 본다 — 입장하며 비용(은동전·공물·날개)을 냈을 수 있고, 오류로
+    끝내면 정리가 던전에서 나가 버린다 (판정 점검 2026-11-16)."""
     entered = wait_dungeon(bot, lambda s: s == "InProgress", bot.cfg["timing"]["loading"], interval=2)
     if entered == "":
-        # '입장하기' 로 비용(은동전·공물)을 냈을 수 있다. 오류로 끝내면 정리가 던전에서 나가 버리므로, 던전 맵에 와 있으면
-        # 진행 신호를 못 본 것으로 보고 이어 한다 (판정 점검 2026-11-16)
         from ..place import DUNGEON, place
         if place(bot).kind != DUNGEON:
-            raise StepTimeout("던전 입장 확인 실패")
+            raise StepTimeout(f"던전 입장 확인 실패 → {bot.snapshot('dungeon_in').name}")
         bot.log.warning("던전 진행 신호는 못 봤지만 던전 맵 안 → 이어 함")
         entered = "InProgress"
+    return entered
+
+
+def _play_dungeon(bot: Bot, clear_timeout: float, extra_loot: int, again: str | None) -> str:
+    entered = wait_entered(bot)
     if entered is not None:
         bot.step("in_dungeon", "던전 진행 중")
         ctx = _in_ctx(bot, "던전 진행 중")
