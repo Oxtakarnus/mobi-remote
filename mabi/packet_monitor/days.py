@@ -33,6 +33,9 @@ KEYS = frozenset({
     "dungeon.state",           # 던전 상태 (state_name: Entering / InProgress / Cleared / NotInDungeon)
     "field.context",           # 사냥터 상태 (state_name: InProgress / WaitingForChannelTransfer = 클리어 / NotInBattlefield)
     "drill.result",            # 나이트메어 드릴 구역 클리어
+    # 퀘스트 클리어 '확인' 창의 신호 후보 (실측 전, 2026-12-23) — 완료 창 직전에 한 번 관찰. 창이 뜰 때마다 오는지 기록으로 맞춰
+    # 본 뒤 반사(monitor.reflex)가 이 신호로 '확인' 을 넘긴다
+    "quest.active_remove", "quest.completed",
 })
 KEEP = 2       # 남기는 게임 날짜 수 (오늘·어제)
 TEXT_MAX = 80  # vals 에 남기는 글자 길이 상한 (긴 글·바이트는 남기지 않는다)
