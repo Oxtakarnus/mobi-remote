@@ -665,19 +665,20 @@ class InterruptTest(unittest.TestCase):
 
     def test_bot_counts_only_handled(self):
         """화면에 없어 넘기지 않았으면 interrupt_n 이 늘지 않는다 (act·press.until 이 다시 하지 않게)."""
-        from mabi.bot import Bot
-        from mabi.monitor import interrupts
+        from mabi.monitor import interrupts, reflex
         b = self._bot()
-        b._interrupting, b.interrupts, b._watch, b._interrupt_off = False, True, None, {}
         b.interrupt_n, b.interrupt_spent = 0, 0.0
         b.behind.return_value = False
+        b.interrupt_held.return_value = False
+        r = reflex.Interrupt()
         with mock.patch.object(interrupts, "handle", side_effect=[False, True]):
-            Bot.check_interrupt(b)
+            self.assertTrue(r.due(b))
+            r.run(b)
             self.assertEqual(b.interrupt_n, 0)
-            b._watch.looked = 0
-            Bot.check_interrupt(b)
+            r.watch.looked = 0
+            self.assertTrue(r.due(b))
+            r.run(b)
         self.assertEqual(b.interrupt_n, 1)
-        self.assertFalse(b._interrupting)
 
 
 class AttendanceTest(unittest.TestCase):

@@ -176,31 +176,37 @@ class SwitchingTest(unittest.TestCase):
         b.stopper = mock.Mock()
         b.stopper.stopped.is_set.return_value = False
         b._switching, b.deadline, b.background = 0, None, None
-        b._interrupting, b.interrupts, b._interrupt_off = False, True, {}
-        b.reflexes = False  # 반사 (monitor.reflex) — 이 시험은 끼어들기만 본다
+        b._interrupting, b._interrupt_off = False, {}
+        b.reflexes = False  # 반사를 직접 부르는 시험만 켠다
         b.interrupt_spent, b.interrupt_n = 0.0, 0
         return b
 
     def test_check_stop_skips_while_switching(self):
         b = self.bot()
-        b.check_server, b.check_weight, b.check_interrupt = mock.Mock(), mock.Mock(), mock.Mock()
+        b.check_server, b.check_weight, b.check_reflex = mock.Mock(), mock.Mock(), mock.Mock()
         with b.game_switching():
             b.check_stop()
-        b.check_interrupt.assert_not_called()
+        b.check_reflex.assert_not_called()
         b.check_stop()
-        b.check_interrupt.assert_called_once()
+        b.check_reflex.assert_called_once()
 
     def test_interrupt_needs_game_window(self):
+        from mabi.monitor import reflex
         b = self.bot()
-        b._watch = mock.Mock()
-        b._watch.due.return_value = "dialog"  # 꺼진 게임의 '대화 중' 신호가 남음
+        b.reflexes, b._reflexing, b._reflex_off, b.input_mark = True, False, {}, 0
+        r = reflex.Interrupt()
+        b._reflex_list = [r]
+        r.watch = mock.Mock()
+        r.watch.due.return_value = "dialog"  # 꺼진 게임의 '대화 중' 신호가 남음
+        b.session.packets.ok = True
+        b.behind = lambda: False
         b.session.window.find.return_value = False
         with mock.patch("mabi.monitor.interrupts.handle") as handle:
-            b.check_interrupt()
+            b.check_reflex()
         handle.assert_not_called()
         b.session.window.find.return_value = True
         with mock.patch("mabi.monitor.interrupts.handle", return_value=False) as handle:
-            b.check_interrupt()
+            b.check_reflex()
         handle.assert_called_once()
 
 

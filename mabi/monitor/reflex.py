@@ -7,12 +7,14 @@
 
 Bot 기본 동작(check_stop — sleep·frame·wait_packet 이 늘 거친다)이 0.1초마다 tick 을 부른다. 별도 스레드가 누르지
 않는다 — 작업의 입력 사이(기다리는 때)에만 끼므로 작업이 누르는 중간에 엉뚱한 키가 섞이지 않는다
-(monitor.interrupts 와 같은 까닭). 반사 하나는 Reflex 를 이어 만들고 make() 목록에 넣는다:
+(예전 끼어들기 monitor.interrupts 를 정할 때와 같은 까닭 — 2026-10-27). 반사 하나는 Reflex 를 이어 만들고 make() 목록에 넣는다:
   due(bot)  지금 할 때인가 — 0.1초마다 불리므로 가볍게 (패킷 상태·시각만, 화면·CLI 는 드물게)
   run(bot)  한다
 작업이 반사를 막아야 하는 구간은 처리 코드 대신 bot.reflex_off(이름) 으로 알린다.
 """
 import time
+
+from . import interrupts
 
 
 class Reflex:
@@ -23,6 +25,34 @@ class Reflex:
 
     def run(self, bot) -> None:
         raise NotImplementedError
+
+
+class Interrupt(Reflex):
+    """끼어들기 — NPC 가 말을 걺·출석 (monitor.interrupts). 패킷 신호가 있으면 정한 때에만 화면을 보고, 떠 있으면 하던 일을
+    멈추고 넘긴다. 넘겼으면 Bot.interrupt_n 을 늘린다 (Monitor.act · press.until 이 막혔던 시도를 다시 한다).
+    뒤에서 도는 중(어비스 반복)은 클릭이 게임을 앞으로 가져오므로 하지 않는다 — 거기선 태스크의 점검자가 본다."""
+    name = "interrupt"
+
+    def __init__(self):
+        self.watch = interrupts.Watch()
+        self.what: str | None = None
+
+    def due(self, bot) -> bool:
+        if not bot.packets.ok:
+            return False
+        what = self.watch.due(bot)  # 패킷 상태와 시각만 본다 — 0.1초마다 불려도 가볍다
+        if not what or bot.interrupt_held(what) or bot.behind() or not bot.window.find():  # 창이 없으면(꺼짐) 볼 화면이 없다
+            return False
+        self.what = what
+        return True
+
+    def run(self, bot) -> None:
+        t0 = time.monotonic()
+        try:
+            if interrupts.handle(bot, self.what):
+                bot.interrupt_n += 1
+        finally:
+            bot.interrupt_spent += time.monotonic() - t0
 
 
 # 자동 이동이 시작된 뒤 T 를 누르기까지 (초) — 시작 신호와 같은 때 누르면 먹지 않을 수 있어 예전부터 0.5초 두었다
@@ -71,8 +101,8 @@ class FastTravel(Reflex):
 
 
 def make() -> list[Reflex]:
-    """Bot 하나에 붙는 반사들 (반사마다 그 Bot 에서 기억하는 것이 있어 새로 만든다)."""
-    return [FastTravel()]
+    """Bot 하나에 붙는 반사들 (반사마다 그 Bot 에서 기억하는 것이 있어 새로 만든다). 화면을 막는 끼어들기가 먼저."""
+    return [Interrupt(), FastTravel()]
 
 
 def tick(bot, reflexes: list[Reflex], off) -> None:

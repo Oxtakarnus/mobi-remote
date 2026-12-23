@@ -153,18 +153,16 @@ class Bot:
         # 혼자 오래 도는 일(일일 숙제·어비스 반복)만 켠다 — runner·abyss.repeat 가 설정
         self.auto_clear = False
         self._clearing = False
-        # 무작위 이벤트 끼어들기 (monitor.interrupts) — 기본은 없다고 보고, 패킷 신호가 있으면 기본 동작(check_stop) 안에서
-        # 화면을 한 번 본다. 화면에 떠 있을 때만 하던 일을 멈추고 넘긴다.
-        # _npc_owned: NPC 대화를 태스크가 다루는 중 (npc_talk) · _interrupting: 끼어들기·점검 중 (다시 끼어들지 않는다)
-        self.interrupts = not dry_run
+        # 무작위 이벤트 끼어들기 (monitor.interrupts, 반사 monitor.reflex.Interrupt) — 기본은 없다고 보고, 패킷 신호가
+        # 있으면 화면을 한 번 본다. 화면에 떠 있을 때만 하던 일을 멈추고 넘긴다.
+        # _npc_owned: NPC 대화를 태스크가 다루는 중 (npc_talk) · _interrupting: 점검 중 (no_interrupt — 반사가 끼지 않는다)
         self._npc_owned = 0
         self._interrupting = False
         self._switching = 0  # 게임을 끄거나 켜는 중 (game_switching) — check_stop 이 멈춤 요청만 본다
         self._interrupt_off: dict[str, float] = {}
-        self._watch = None          # monitor.interrupts.Watch (처음 볼 때 만든다)
         self.interrupt_spent = 0.0  # 끼어들기에 쓴 시간 합 — 기다리는 쪽이 시간 상한을 그만큼 늘린다
         self.interrupt_n = 0        # 끼어들기를 넘긴 횟수 — 늘었으면 하던 동작이 막혔을 수 있어 다시 한다 (act·press.until)
-        # 반사 (monitor.reflex) — 빠른 이동처럼 뜨면 늘 같은 것을 하는 동작. check_stop 이 0.1초마다 본다.
+        # 반사 (monitor.reflex) — 끼어들기·빠른 이동처럼 뜨면 늘 같은 것을 하는 동작. check_stop 이 0.1초마다 본다.
         # _reflex_off: 작업이 잠깐 꺼 둔 반사 {이름: 겹친 수} (reflex_off)
         self.reflexes = not dry_run
         self._reflex_list = None
@@ -288,7 +286,6 @@ class Bot:
             raise StepTimeout(f"숙제가 시간 상한 안에 끝나지 않음 → {self.snapshot('task_timeout').name}")
         self.check_weight()
         self.check_reflex()
-        self.check_interrupt()
 
     def check_server(self) -> None:
         """패킷이 서버가 세션을 끊었다고 알리면(점검 등 — server_kicked) 화면에 끊김 창이 뜨길 기다리지 않고 바로 게임을 끄고
@@ -325,32 +322,9 @@ class Bot:
         finally:
             self._switching -= 1
 
-    def check_interrupt(self) -> None:
-        """패킷이 무작위 이벤트(NPC 가 말을 걺·출석)를 알리면 화면을 한 번 보고, 떠 있으면 하던 일을 멈추고 점검자가 넘긴 뒤
-        돌아간다 (monitor.interrupts). 화면에 없으면 아무것도 안 한다 — 신호만으로 기다리지 않는다.
-        뒤에서 도는 중(어비스 반복)은 클릭이 게임을 앞으로 가져오므로 하지 않는다 — 거기선 태스크의 점검자가 본다."""
-        if self._interrupting or not self.interrupts or not self.packets.ok:
-            return
-        from .monitor import interrupts
-        if self._watch is None:
-            self._watch = interrupts.Watch()
-        what = self._watch.due(self)  # 패킷 상태와 시각만 본다 — 0.1초마다 불려도 가볍다
-        if not what or time.monotonic() < self._interrupt_off.get(what, 0) or self.behind():
-            return
-        if not self.window.find():
-            return  # 게임 창이 없다 (꺼짐) — 볼 화면이 없다
-        self._interrupting = True
-        t0 = time.monotonic()
-        try:
-            if interrupts.handle(self, what):
-                self.interrupt_n += 1
-        finally:
-            self._interrupting = False
-            self.interrupt_spent += time.monotonic() - t0
-
     def check_reflex(self) -> None:
-        """할 때가 된 반사를 한다 (monitor.reflex — 빠른 이동 등). 작업은 그런 동작을 직접 부르지 않는다.
-        반사 안의 기다림이 다시 여기로 들어오지 않게 막고, 끼어들기를 넘기는 중에는 하지 않는다."""
+        """할 때가 된 반사를 한다 (monitor.reflex — 끼어들기(NPC 대화·출석)·빠른 이동). 작업은 그런 동작을 직접 부르지 않는다.
+        반사 안의 기다림이 다시 여기로 들어오지 않게 막고, 점검자가 화면을 처리하는 중(no_interrupt)에는 하지 않는다."""
         if not self.reflexes or self._reflexing or self._interrupting:
             return
         from .monitor import reflex
@@ -379,6 +353,10 @@ class Bot:
 
     def interrupt_cooldown(self, what: str, secs: float) -> None:
         self._interrupt_off[what] = time.monotonic() + secs
+
+    def interrupt_held(self, what: str) -> bool:
+        """끼어들기 what 을 넘기지 못해 한동안 두는 중인가 (interrupt_cooldown)."""
+        return time.monotonic() < self._interrupt_off.get(what, 0)
 
     @contextmanager
     def npc_talk(self):

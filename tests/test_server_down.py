@@ -135,7 +135,7 @@ class KickedBotTest(unittest.TestCase):
         b.stopper = mock.Mock()
         b.stopper.stopped.is_set.return_value = False
         b._switching, b.deadline = 0, None
-        b.check_weight = b.check_interrupt = b.check_reflex = lambda *a: None
+        b.check_weight = b.check_reflex = lambda *a: None
         return b
 
     def test_kick_closes_and_stops(self):
