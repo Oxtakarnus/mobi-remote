@@ -86,8 +86,7 @@ def play(bot: Bot) -> None:
     ctx = monitor.Ctx("vanguard", "뱅가드 브리치 진행", revive=True)
     end = time.monotonic() + _cfg(bot)["clear_timeout"]
     asked = 0.0
-    prev, bot.scene_skip = bot.scene_skip, False  # 던전처럼 도는 동안은 연출을 넘기지 않는다
-    try:
+    with bot.reflex_off("scene"):  # 던전처럼 도는 동안은 연출을 넘기지 않는다
         while True:
             if time.monotonic() - asked > 15:
                 asked = time.monotonic()
@@ -106,8 +105,6 @@ def play(bot: Bot) -> None:
         cleared_now(bot, "뱅가드 브리치")
         bot.step("vg_reward", "뱅가드 브리치 클리어 → 보상·나가기")
         after_clear(bot)  # 화면 터치 → 보상 화면 나가기 → 필드 메인 화면 (다시 하기는 누르지 않는다)
-    finally:
-        bot.scene_skip = prev
 
 
 def quest_clear(bot: Bot) -> None:

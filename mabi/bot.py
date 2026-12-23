@@ -351,6 +351,10 @@ class Bot:
             for n in names:
                 self._reflex_off[n] -= 1
 
+    def reflex_is_off(self, name: str) -> bool:
+        """반사 name 을 꺼 둔 구간인가 (reflex_off)."""
+        return self._reflex_off.get(name, 0) > 0
+
     def interrupt_cooldown(self, what: str, secs: float) -> None:
         self._interrupt_off[what] = time.monotonic() + secs
 
@@ -513,8 +517,9 @@ class Bot:
             self.background = False
 
     def may_skip_scene(self) -> bool:
-        """연출의 '장면 넘기기' 를 눌러도 되나 — 어비스·던전 중(scene_skip 꺼짐)이나 뒤에서 도는 중이면 기다린다."""
-        return self.scene_skip and not self.behind()
+        """연출의 '장면 넘기기' 를 눌러도 되나 — 어비스 반복(scene_skip 꺼짐)·던전 등을 도는 구간(reflex_off("scene"))이나
+        뒤에서 도는 중이면 기다린다. 점검자(handlers.scene)와 반사(reflex.Scene)가 같이 본다."""
+        return self.scene_skip and not self.reflex_is_off("scene") and not self.behind()
 
     def is_dead(self, act: dict | None = None) -> bool:
         """내 캐릭터가 쓰러졌나. 패킷 상태가 알면 그것 — CLI 를 물을 때마다 CLI 답으로 맞춰지고 (일어난 신호를 놓쳐도

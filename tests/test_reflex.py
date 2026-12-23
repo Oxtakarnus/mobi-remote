@@ -64,6 +64,54 @@ class FastTravelReflexTest(unittest.TestCase):
         b.activity.assert_called_once()
 
 
+class SceneReflexTest(unittest.TestCase):
+    def setUp(self):
+        self.now = 100.0
+        p = mock.patch.object(reflex.time, "monotonic", lambda: self.now)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def bot(self, kind="Field", cutscene=True, may=True, button=True):
+        state = SimpleNamespace(cutscene=cutscene, channel_type=kind, changed_at={"cutscene": 99.0})
+        b = mock.Mock()
+        b.packets = SimpleNamespace(ok=True, state=state)
+        b.may_skip_scene.return_value = may
+        b.skip_button.return_value = ("scene", (1805, 44)) if button else None
+        return b
+
+    def test_clicks_button_only(self):
+        b, r = self.bot(button=False), reflex.Scene()
+        self.assertTrue(r.due(b))
+        r.run(b)
+        b.click.assert_not_called()      # 버튼이 아직 없음 — 자리를 짐작해 누르지 않는다
+        self.assertFalse(r.due(b))       # 바로 다시 보지 않는다
+        self.now += reflex.SCENE_LOOK
+        b.skip_button.return_value = ("scene", (1805, 44))
+        self.assertTrue(r.due(b))
+        r.run(b)
+        b.click.assert_called_once_with((1805, 44))
+
+    def test_limits(self):
+        b, r = self.bot(), reflex.Scene()
+        for _ in range(reflex.SCENE_CLICKS):
+            self.now += reflex.SCENE_LOOK
+            self.assertTrue(r.due(b))
+            r.run(b)
+        self.now += reflex.SCENE_LOOK
+        self.assertFalse(r.due(b))       # 이 연출엔 그만
+        b.packets.state.changed_at["cutscene"] = self.now  # 새 연출
+        self.assertTrue(r.due(b))
+        self.now += reflex.SCENE_FIND + 1
+        self.assertFalse(r.due(b))       # 너무 오래된 연출
+
+    def test_keeps_content_and_policy(self):
+        for kind in ("InstanceDungeon", "InstanceAbyssDungeon", "InstanceRaidLobby", "BattleField", "FieldBoss"):
+            self.assertFalse(reflex.Scene().due(self.bot(kind=kind)), kind)  # 판 안 연출은 그 작업 규칙대로
+        self.assertTrue(reflex.Scene().due(self.bot(kind=None)))  # 맵 모름 — 밖으로 본다
+        self.assertFalse(reflex.Scene().due(self.bot(cutscene=False)))
+        self.assertFalse(reflex.Scene().due(self.bot(may=False)))  # scene_skip 꺼짐·reflex_off("scene")·뒤에서 돎
+
+
 class BotReflexTest(unittest.TestCase):
     def bot(self):
         r = mock.Mock(spec=reflex.Reflex)
@@ -97,6 +145,17 @@ class BotReflexTest(unittest.TestCase):
         b3.reflexes = False  # 시험 실행(dry run)
         Bot.check_reflex(b3)
         r3.run.assert_not_called()
+
+    def test_scene_off_section(self):
+        b = SimpleNamespace(scene_skip=True, _reflex_off={}, behind=lambda: False)
+        may = lambda: Bot.may_skip_scene(b)
+        b.reflex_is_off = lambda n: Bot.reflex_is_off(b, n)
+        self.assertTrue(may())
+        with Bot.reflex_off(b, "scene"):
+            self.assertFalse(may())  # 던전 등을 도는 구간
+        self.assertTrue(may())
+        b.scene_skip = False  # 어비스 반복
+        self.assertFalse(may())
 
 
 if __name__ == "__main__":

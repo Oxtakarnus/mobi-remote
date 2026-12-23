@@ -15,6 +15,7 @@ Bot 기본 동작(check_stop — sleep·frame·wait_packet 이 늘 거친다)이
 import time
 
 from . import interrupts
+from .. import place
 
 
 class Reflex:
@@ -100,9 +101,64 @@ class FastTravel(Reflex):
         bot.fast_travel()
 
 
+# 반사가 연출을 넘기지 않는 맵 — 콘텐츠 안(던전·어비스·레이드·드릴·검은 구멍·뱅가드)·사냥터·필드 보스. 판 안 연출은
+# 콘텐츠마다 규칙이 달라 그 작업이 정한다 (던전·어비스는 기다림, '연출은 항상 스킵' 은 Repeat, 보스 등장은 spear,
+# 드릴 입장은 drill, 필드 보스 입장은 field_boss)
+SCENE_KEEP = (place.FIELD, place.FIELD_BOSS)
+SCENE_LOOK = 0.5    # 연출 중 화면을 보는 간격 (초)
+SCENE_FIND = 15.0   # 연출이 시작된 뒤 버튼을 찾아보는 상한 (초) — 버튼이 늦게 뜰 때가 있다 (scenes.FIND)
+SCENE_CLICKS = 3
+SCENE_DELAY = 0.5
+
+
+class Scene(Reflex):
+    """연출 넘기기 — 콘텐츠 밖에서 연출(패킷 cutscene.play)이 이어지는 동안 SCENE_LOOK 초마다 화면을 한 번 보고, '장면 넘기기'
+    버튼이 보이면 누른다 (SCENE_CLICKS 번까지, 연출이 시작된 뒤 SCENE_FIND 초까지). 버튼 자리를 짐작해 누르지는 않는다 —
+    그 자리는 평소 화면에선 미니맵이다 (판 안에서 짐작까지 하는 것은 scenes.SceneSkip). 한 번에 붙잡지 않아 작업이 멈추지 않는다.
+    맵을 모르면(패킷이 아직 모름) 밖으로 본다 — 예전에도 기본은 넘기기였다.
+    누르지 않을 때: Bot.may_skip_scene 이 아니면 (scene_skip 꺼짐·reflex_off("scene")·뒤에서 도는 중)."""
+    name = "scene"
+
+    def __init__(self):
+        self.scene = None   # 지금 보는 연출 (시작 시각)
+        self.clicks = 0
+        self.looked = 0.0
+
+    def due(self, bot) -> bool:
+        p = bot.packets
+        if not p.ok:
+            return False
+        s = p.state
+        start = s.changed_at.get("cutscene")
+        if not s.cutscene or start is None:
+            return False
+        if start != self.scene:
+            self.scene, self.clicks, self.looked = start, 0, 0.0
+        now = time.monotonic()
+        if self.clicks >= SCENE_CLICKS or now - start > SCENE_FIND or now - self.looked < SCENE_LOOK:
+            return False
+        kind = s.channel_type
+        if place.is_instance(kind) or kind in SCENE_KEEP:
+            return False
+        return bot.may_skip_scene() and bool(bot.window.find())
+
+    def run(self, bot) -> None:
+        self.looked = time.monotonic()
+        hit = bot.skip_button()
+        if not hit or hit[0] != "scene":
+            return
+        if not self.clicks:
+            bot.sleep(SCENE_DELAY)  # 막 뜬 버튼은 눌러도 안 먹을 때가 있다 (scenes.DELAY)
+            if not bot.packets.state.cutscene:
+                return
+        self.clicks += 1
+        bot.click(hit[1])
+        bot.log.info(f"연출 넘김 ({self.clicks}번째 누름)")
+
+
 def make() -> list[Reflex]:
     """Bot 하나에 붙는 반사들 (반사마다 그 Bot 에서 기억하는 것이 있어 새로 만든다). 화면을 막는 끼어들기가 먼저."""
-    return [Interrupt(), FastTravel()]
+    return [Interrupt(), Scene(), FastTravel()]
 
 
 def tick(bot, reflexes: list[Reflex], off) -> None:

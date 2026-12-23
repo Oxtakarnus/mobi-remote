@@ -209,12 +209,9 @@ def enter_from_dungeon_window(bot: Bot, clear_timeout: float, extra_loot: int = 
 
 def play_dungeon(bot: Bot, clear_timeout: float, extra_loot: int = 0, again: str | None = None) -> str:
     """입장 직후부터 클리어 → 보상 → 필드 복귀까지. 반환: 'clear' | 'fail' | 'again'(반복 버튼을 누름)
-    도는 동안은 연출의 '장면 넘기기' 를 누르지 않는다 (Bot.scene_skip)."""
-    prev, bot.scene_skip = bot.scene_skip, False
-    try:
+    도는 동안은 연출의 '장면 넘기기' 를 누르지 않는다 (bot.reflex_off("scene") — Bot.may_skip_scene)."""
+    with bot.reflex_off("scene"):
         return _play_dungeon(bot, clear_timeout, extra_loot, again)
-    finally:
-        bot.scene_skip = prev
 
 
 def wait_entered(bot: Bot) -> str | None:

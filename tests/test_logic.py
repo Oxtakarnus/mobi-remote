@@ -78,7 +78,7 @@ class SceneSkipTest(unittest.TestCase):
         b = mock.Mock()
         b.ui = {"scene_skip": "scene_skip", "dialog_skip": "dialog_skip"}
         b.background = background
-        b.scene_skip = True
+        b.scene_skip, b._reflex_off = True, {}
         b.marks, b.no_interrupt = Marks(), contextlib.nullcontext
         b.packets.ok = False
         b.state.available.return_value = False
@@ -95,7 +95,7 @@ class SceneSkipTest(unittest.TestCase):
         b.map_loading.return_value = None
         b.packets.at_charselect.return_value = False
         b.at_main.return_value = False
-        for name in ("skip_button", "may_skip_scene", "behind"):  # 판단은 진짜 Bot 의 것
+        for name in ("skip_button", "may_skip_scene", "reflex_is_off", "behind"):  # 판단은 진짜 Bot 의 것
             setattr(b, name, getattr(Bot, name).__get__(b))
         for name in ("cutscene_playing", "dialogue_playing", "_act_state"):  # 패킷·CLI 읽기는 게임 연결 쪽
             setattr(b, name, getattr(GameSession, name).__get__(b))

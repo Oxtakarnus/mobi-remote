@@ -17,11 +17,8 @@ def watch(bot: Bot, ctx, act: dict | None = None, ocr: bool = False):
     안에서는 연출의 '장면 넘기기' 를 누르지 않고 기다린다 (던전·어비스 규칙 — 검은 구멍·사냥터도 같이)."""
     from .. import monitor
     from ..monitor import handlers
-    prev, bot.scene_skip = bot.scene_skip, False
-    try:
+    with bot.reflex_off("scene"):
         seen = monitor.of(bot).check(ctx, guard=False, ocr=ocr)
-    finally:
-        bot.scene_skip = prev
     # 패킷이 쓰러짐을 아직 모르면(None — 판 안에서 켬. 파티 판은 부활 가능 신호가 안 와 '내 캐릭터' 를 알아야 한다) CLI 로
     unknown = not bot.packets.ok or bot.packets.state.dead is None
     if not seen.finish and not seen.done and unknown and bot.is_dead(act):
