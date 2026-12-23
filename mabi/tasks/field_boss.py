@@ -24,7 +24,7 @@ from ..game_state import Activity
 from ..place import FIELD_BOSS, on_map
 from . import press, ui_text
 from .boss_skills import BossSkills
-from .arrival import wait_arrival
+from .arrival import travel_started, wait_arrival
 from .clear import confirm_text
 from .fight import watch
 from .guide import growth_done
@@ -140,10 +140,10 @@ def travel(bot: Bot, boss: str) -> None:
     press.until(bot, press_move, lambda: press.poll(bot, lambda: bool(
         bot.auto_traveling() or bot.map_loading() or ui_text.find(bot, gd.text("fb_enter"), gd.region("fb_dialog"), exact=False))),
         "필드 보스 이동하기", shot="fb_move")
-    bot.fast_travel(wait=6)
+    travel_started(bot, 6)
     wait_arrival(bot, lambda: bool(ui_text.find(bot, gd.text("fb_enter"), gd.region("fb_dialog"), exact=False)),
                  bot.cfg["field_boss"]["travel_timeout"], "fb_travel",
-                 f"'{boss}' 지역에 닿지 못함 (입장 창이 안 뜸)", retry_fast=True, interval=(1.0, 1.4))
+                 f"'{boss}' 지역에 닿지 못함 (입장 창이 안 뜸)", interval=(1.0, 1.4))
 
 
 def enter(bot: Bot) -> None:

@@ -42,17 +42,10 @@ class WaitArrivalTest(unittest.TestCase):
 
     def test_timeout_raises(self):
         c = Clock()
-        bot = fake_bot(c, at_main=False, fast_travel=False)
+        bot = fake_bot(c, at_main=False)
         with self.assertRaises(NotSeen):
-            self.run_wait(bot, c, lambda: False, retry_fast=True)
-        self.assertGreater(bot.fast_travel.call_count, 1)  # 될 때까지 다시 해 본다
-
-    def test_fast_travel_once(self):
-        c = Clock()
-        bot = fake_bot(c, fast_travel=True)
-        with self.assertRaises(NotSeen):
-            self.run_wait(bot, c, lambda: False, retry_fast=True)
-        bot.fast_travel.assert_called_once()
+            self.run_wait(bot, c, lambda: False)
+        bot.fast_travel.assert_not_called()  # 빠른 이동은 반사(monitor.reflex) 몫
 
 
 class OpenMenuTest(unittest.TestCase):

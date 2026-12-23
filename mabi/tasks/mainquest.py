@@ -82,7 +82,6 @@ class Walk:
         self.now = None           # 지금 스토리 퀘스트 (차례, 제목, 목표)
         self.cleared = 0          # 이번에 넘긴 퀘스트 수
         self.clicks = 0           # 같은 목표에서 진행하기를 누른 횟수
-        self.want_fast = False    # 진행하기 뒤 이동이 시작되면 빠른 이동
         self.crafted = False      # 제작 완료를 확인함 — 제작대가 남아 있으면 닫는다
         self.idle_since = self.unknown_since = None
         self.missing = 0          # 퀘스트 창 메인 탭에 스토리 카드가 연달아 안 보인 횟수
@@ -266,7 +265,6 @@ class Walk:
         self.missing = 0
         self.did(f"{n}/{len(self.c['quests'])} {title} — {self.now[2] or '목표 모름'} → 진행하기")
         bot.click(go)
-        self.want_fast = True
         self.started = True
         bot.sleep(2)
         return True
@@ -314,9 +312,6 @@ class Walk:
                 self.moved = time.monotonic()  # 전투는 오래 걸린다
             else:
                 self.quiet_check("이동·자동 진행")
-            if self.want_fast and bot.auto_traveling(act):
-                self.want_fast = False
-                self.did("빠른 이동" if bot.fast_travel() else "빠른 이동 안 됨 — 걸어감")
             bot.sleep(1.5)
             return None
         self.quiet_check("메인 화면")

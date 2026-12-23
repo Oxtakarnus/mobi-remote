@@ -97,8 +97,7 @@ class HowtoRowTest(unittest.TestCase):
         bot = mock.MagicMock()
         bot.cfg = {"arbeit": {"howto_area": [1200, 240, 720, 700]}}
         ctx = mock.MagicMock(n={}, alter=())
-        with (mock.patch.object(handlers.ocr, "find_texts", return_value=texts),
-              mock.patch.object(handlers, "fast_travel")):
+        with (mock.patch.object(handlers.ocr, "find_texts", return_value=texts)):
             handlers.howto(bot, ctx, SimpleNamespace(frame=None))
         return bot.click.call_args[0][0]
 
@@ -140,7 +139,7 @@ class HowtoShopTest(unittest.TestCase):
         bot.vision = Vision(ROOT / "templates")
         ctx = mock.MagicMock(n={}, alter=alter)
         frame = cv2.imread(str(ROOT / "tests" / "fixtures" / png))
-        with mock.patch.object(handlers, "fast_travel"), mock.patch.object(handlers, "_shot", return_value="x.png"):
+        with mock.patch.object(handlers, "_shot", return_value="x.png"):
             out = handlers.howto(bot, ctx, SimpleNamespace(frame=frame))
         return out, bot.click.call_args[0][0] if bot.click.called else None
 
@@ -242,7 +241,7 @@ class AlterWindowTest(unittest.TestCase):
         bot = mock.MagicMock()
         bot.cfg = {"arbeit": {"alter_max_sec": 120}}
         ctx = mock.MagicMock(n={}, alter=(), alter_ok=lambda names: arbeit.quick_alter(bot, names))
-        with mock.patch.object(handlers, "_short_toast", return_value=False), mock.patch.object(handlers, "fast_travel"):
+        with mock.patch.object(handlers, "_short_toast", return_value=False):
             r = handlers.craft(bot, ctx, SimpleNamespace(frame=_fixture("alter_window_metal.png"), hit=None))
         self.assertEqual(r, "가공하러 감")
         self.assertEqual(ctx.alter, ("철괴(철 광석)",))
@@ -271,7 +270,7 @@ class AlterNameTest(unittest.TestCase):
         bot = mock.MagicMock()
         ctx = mock.MagicMock(n={}, alter=("철괴",))
         with mock.patch.object(handlers.ocr, "find_texts", return_value=[("3", 715, 279), ("철괴(철 광석)", 690, 349)]), \
-                mock.patch.object(handlers, "_short_toast", return_value=False), mock.patch.object(handlers, "fast_travel"):
+                mock.patch.object(handlers, "_short_toast", return_value=False):
             r = handlers._alter_go(bot, ctx, SimpleNamespace(frame=None))
         self.assertEqual(r, "가공하러 감")
         bot.click.assert_called_once_with((690, 289))
@@ -350,7 +349,7 @@ class PressProgressTest(unittest.TestCase):
         bot.cfg = {"arbeit": {"list_pages": 1}}
         act = lambda ctx, name, do, *a, **k: do()  # noqa: E731
         with mock.patch.object(arbeit, "_buttons", return_value=items), \
-                mock.patch.object(arbeit, "open_arbeit_tab"), mock.patch.object(arbeit, "_fast_travel"), \
+                mock.patch.object(arbeit, "open_arbeit_tab"), \
                 mock.patch.object(arbeit.monitor, "of", return_value=mock.Mock(act=act)):
             ok = arbeit._press_progress(bot, title)
         return ok, bot

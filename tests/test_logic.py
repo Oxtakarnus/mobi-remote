@@ -290,7 +290,7 @@ class ArbeitTest(unittest.TestCase):
         """첫 시도는 열어 둔 목록의 자리를 바로 누른다 (창 다시 열기·앞 정리 없음). 수락을 못 하면 다시 할 땐 창을 새로 연다."""
         bot = mock.MagicMock()
         bot.cfg = {"monitor": MONITOR, "arbeit": {"list_pages": 1, "list_scroll_at": [0, 0], "accept": "x", "travel_timeout": 1}}
-        with mock.patch.object(arbeit, "open_arbeit_tab") as opened, mock.patch.object(arbeit, "_fast_travel"), \
+        with mock.patch.object(arbeit, "open_arbeit_tab") as opened, \
                 mock.patch.object(arbeit, "_wait_accept", return_value=True), \
                 mock.patch.object(arbeit.monitor.Monitor, "settle") as settle:
             self.assertTrue(arbeit._apply_top(bot, (1756, 640)))
@@ -298,7 +298,7 @@ class ArbeitTest(unittest.TestCase):
         settle.assert_not_called()
         bot.click.assert_called_once_with((1756, 640))
         bot.reset_mock()
-        with mock.patch.object(arbeit, "open_arbeit_tab") as opened, mock.patch.object(arbeit, "_fast_travel"), \
+        with mock.patch.object(arbeit, "open_arbeit_tab") as opened, \
                 mock.patch.object(arbeit, "_wait_accept", side_effect=[False, True]), \
                 mock.patch.object(arbeit.ocr, "find_texts", return_value=[("지원하기", 1756, 700)]), \
                 mock.patch.object(arbeit.monitor.Monitor, "settle"):

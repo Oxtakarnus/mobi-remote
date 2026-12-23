@@ -177,6 +177,7 @@ class SwitchingTest(unittest.TestCase):
         b.stopper.stopped.is_set.return_value = False
         b._switching, b.deadline, b.background = 0, None, None
         b._interrupting, b.interrupts, b._interrupt_off = False, True, {}
+        b.reflexes = False  # 반사 (monitor.reflex) — 이 시험은 끼어들기만 본다
         b.interrupt_spent, b.interrupt_n = 0.0, 0
         return b
 

@@ -164,6 +164,12 @@ class Bot:
         self._watch = None          # monitor.interrupts.Watch (처음 볼 때 만든다)
         self.interrupt_spent = 0.0  # 끼어들기에 쓴 시간 합 — 기다리는 쪽이 시간 상한을 그만큼 늘린다
         self.interrupt_n = 0        # 끼어들기를 넘긴 횟수 — 늘었으면 하던 동작이 막혔을 수 있어 다시 한다 (act·press.until)
+        # 반사 (monitor.reflex) — 빠른 이동처럼 뜨면 늘 같은 것을 하는 동작. check_stop 이 0.1초마다 본다.
+        # _reflex_off: 작업이 잠깐 꺼 둔 반사 {이름: 겹친 수} (reflex_off)
+        self.reflexes = not dry_run
+        self._reflex_list = None
+        self._reflex_off: dict[str, int] = {}
+        self._reflexing = False
         # 연출의 '장면 넘기기' 를 누르나. 어비스·던전을 도는 동안은 끈다 — 연출은 스스로 끝나고, 누르면 뒤에서 돌던 게임이
         # 앞으로 튀어나온다 (2026-10-25 사용자: "어비스나 던전 돌 동안은 장면 넘기기를 안해도 될 것 같아")
         self.scene_skip = True
@@ -281,6 +287,7 @@ class Bot:
             self.deadline = time.monotonic() + DEADLINE_GRACE
             raise StepTimeout(f"숙제가 시간 상한 안에 끝나지 않음 → {self.snapshot('task_timeout').name}")
         self.check_weight()
+        self.check_reflex()
         self.check_interrupt()
 
     def check_server(self) -> None:
@@ -340,6 +347,35 @@ class Bot:
         finally:
             self._interrupting = False
             self.interrupt_spent += time.monotonic() - t0
+
+    def check_reflex(self) -> None:
+        """할 때가 된 반사를 한다 (monitor.reflex — 빠른 이동 등). 작업은 그런 동작을 직접 부르지 않는다.
+        반사 안의 기다림이 다시 여기로 들어오지 않게 막고, 끼어들기를 넘기는 중에는 하지 않는다."""
+        if not self.reflexes or self._reflexing or self._interrupting:
+            return
+        from .monitor import reflex
+        if self._reflex_list is None:
+            self._reflex_list = reflex.make()
+        # 반사가 누른 키는 작업의 '마지막 입력' 이 아니다 — input_mark 를 그대로 둔다. 작업은 이 표시 뒤에 이동·로딩이
+        # 시작됐나로 자기 클릭이 먹었는지 보는데, 반사가 T 를 누르며 표시를 옮기면 이미 온 이동 시작을 못 본다
+        mark = self.input_mark
+        self._reflexing = True
+        try:
+            reflex.tick(self, self._reflex_list, {k for k, n in self._reflex_off.items() if n > 0})
+        finally:
+            self._reflexing = False
+            self.input_mark = mark
+
+    @contextmanager
+    def reflex_off(self, *names: str):
+        """이 구간은 반사 names 를 하지 않는다 — 작업이 처리 코드 대신 '여기선 하지 마' 만 알린다."""
+        for n in names:
+            self._reflex_off[n] = self._reflex_off.get(n, 0) + 1
+        try:
+            yield
+        finally:
+            for n in names:
+                self._reflex_off[n] -= 1
 
     def interrupt_cooldown(self, what: str, secs: float) -> None:
         self._interrupt_off[what] = time.monotonic() + secs
@@ -430,18 +466,14 @@ class Bot:
         handlers.network(self, None, detect.Seen(detect.NETWORK, xy, src="ocr"))
         return True
 
-    def fast_travel(self, wait: float = 0) -> bool:
-        """빠른 이동(T) — 먼 곳으로 자동 이동 중이면 누른다. 먹었으면 True. 모든 이동(숙제·아르바이트·어비스·레이드·수리)이 쓴다.
-        wait: 방금 이동을 시켰으면 시작되길 그만큼 기다린 뒤 본다 (패킷 traveling, 패킷이 모르면 2~3초).
-        예전엔 2~3초 쉬고 한 번만 봐서 이동이 늦게 시작되면 T 를 놓치고 걸어갔다.
-        먹었나는 빠른 이동 예약 답(내 요청에만 온다)으로 본다 — 예전엔 누르기만 하고 먹은 것으로 봐 안 먹으면 끝까지 걸어갔다
-        (wait_arrival 은 한 번 누르면 다시 누르지 않는다). 답이 없으면 FAST_TRAVEL_TRIES 번까지. 패킷을 못 쓰면 누른 것으로."""
+    def fast_travel(self) -> bool:
+        """빠른 이동(T) — 먼 곳으로 자동 이동 중이면 누른다. 먹었으면 True. 반사(monitor.reflex.FastTravel)가 이동마다 부른다 —
+        작업은 부르지 않는다 (예전엔 이동마다 작업이 불러, 빠뜨린 검은 구멍은 걸어서 갔다).
+        먹었나는 빠른 이동 예약 답(내 요청에만 온다)으로 본다 — 예전엔 누르기만 하고 먹은 것으로 봐 안 먹으면 끝까지 걸어갔다.
+        답이 없으면 FAST_TRAVEL_TRIES 번까지. 패킷을 못 쓰면 누른 것으로."""
         key = keys.of(self, "fast_travel")
         if not key:
             return False
-        if wait:
-            moved = self.wait_packet(lambda s: s.traveling, wait, since=self.input_mark)
-            self.sleep(0.5) if moved else self.sleep(2, 3)
         for n in range(FAST_TRAVEL_TRIES):
             if not self.fast_travel_ok():
                 return False

@@ -467,12 +467,10 @@ def howto(bot, ctx, seen):
         ctx.note("arb_craft", "시설로")
         bot.click(rows[0])
         bot.sleep(2, 2.5)
-        fast_travel(bot)
         return "구하는 방법 → 시설"
     ctx.note("arb_gather", "채집 중")
     bot.click(rows[0])
     bot.sleep(2, 2.5)
-    fast_travel(bot)
     ctx.event("gather")
     return "채집하러 감 (구하는 방법 맨 위)"
 
@@ -674,8 +672,6 @@ def _alter_go(bot, ctx, seen):
     if _short_toast(bot):
         _esc(bot)
         return Finish("alter_short", f"가공 재료 부족 → {_shot(bot, 'arbeit_alter')}")
-    bot.sleep(0.5, 1)
-    fast_travel(bot)
     return "가공하러 감"
 
 
@@ -702,8 +698,6 @@ def craft_go(bot, ctx, seen):
     # 창·구하는 방법 횟수를 새로 센다 (아니면 세 번째쯤 제작 창에서 막힘으로 끝난다, 2026-11-01)
     ctx.n["craft"] = ctx.n["howto"] = 0
     ctx.event("crafted")
-    bot.sleep(0.5, 1)
-    fast_travel(bot)
     return "제작"
 
 
@@ -742,10 +736,6 @@ def craft(bot, ctx, seen):
     if n >= 4:
         return Finish("stuck", f"물품 카드를 눌러도 제작 창이 뜨지 않음 → {_shot(bot, 'arbeit_craft')}")
     return "제작 물품 고름 (창이 아직 안 뜸)"
-
-
-def fast_travel(bot) -> bool:
-    return bot.fast_travel()  # 한 곳 (Bot.fast_travel)
 
 
 # 어느 일이든 (기다리는 중에 끼어든 창 포함)

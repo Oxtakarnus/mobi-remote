@@ -19,7 +19,7 @@ from .. import gamedata as gd, monitor
 from ..bot import Bot
 from ..exceptions import CannotProceed, NotSeen, StepTimeout
 from . import press, ui_text
-from .arrival import wait_arrival
+from .arrival import travel_started, wait_arrival
 from .clear import after_clear, cleared_now
 from .fight import watch
 from .guide import go_from_guide, growth_done
@@ -46,10 +46,10 @@ def _cfg(bot: Bot) -> dict:
 def travel(bot: Bot) -> None:
     """가이드 '바로 가기' 뒤 입구까지 (빠른 이동) → 입장 창이 뜰 때까지."""
     bot.step("vg_travel", "뱅가드 브리치 입구로 이동")
-    bot.fast_travel(wait=6)
+    travel_started(bot, 6)
     wait_arrival(bot, lambda: _window(bot),
                  _cfg(bot)["travel_timeout"], "vg_travel", "뱅가드 브리치 입구에 닿지 못함 (입장 창이 안 뜸)",
-                 retry_fast=True, interval=(1.5, 2))
+                 interval=(1.5, 2))
 
 
 def _window(bot: Bot) -> bool:

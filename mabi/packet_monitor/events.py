@@ -355,6 +355,7 @@ class Events:
             s.cutscene = False
         elif key == "travel.begin":
             s.traveling, s.travel_points, s.travel_index = True, vals.get("points") or 0, 0
+            s.changed_at["travel"] = time.monotonic()  # 이동 하나를 가른다 — 빠른 이동 반사가 이동마다 한 번 (monitor.reflex)
         elif key == "travel.target":
             s.travel_index = vals.get("index") or 0
         elif key == "travel.end":

@@ -21,7 +21,7 @@ from ..bot import Bot
 from ..exceptions import NotSeen, StepTimeout
 from ..place import RAID, RAID_LOBBY, place
 from . import entry, press, ui_text
-from .arrival import wait_arrival, wait_settled, where_settled
+from .arrival import travel_started, wait_arrival, wait_settled, where_settled
 from .clear import confirm_text
 from .fight import Fight
 from .exits import Exit
@@ -160,7 +160,7 @@ def _to_sail(bot: Bot, raid: str, difficulty: str, at: str, solo: bool) -> None:
             return
         bot.log.info("선착장에서 멂 → 이동하기")
         bot.key("space")
-        bot.fast_travel(wait=5)
+        travel_started(bot, 5)
         # 도착하면 입장 창이 다시 뜬다 → 그 자리부터 (혼자하기·난이도를 다시 맞추고 출항하기). 창 없이 멈췄으면 메뉴에서
         at = "entry" if _travel_to_dock(bot) else ""
     raise NotSeen(f"선착장으로 {MOVE_TRIES}번 가도 버튼이 '이동하기' 그대로 → {bot.snapshot('raid_board').name}")

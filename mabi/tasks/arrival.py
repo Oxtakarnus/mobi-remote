@@ -45,9 +45,18 @@ def started(bot: Bot, arrive: list[str], within: float = 12) -> None:
     raise StepTimeout(f"진행하기 뒤 {within:.0f}초 안에 이동이 시작되지 않음 → {shot}")
 
 
+def travel_started(bot: Bot, within: float) -> bool | None:
+    """'이동하기' 를 누른 뒤 자동 이동이 시작될 때까지 (패킷, 상한 within 초). 패킷이 모르면 2~3초 쉰다.
+    시작했으면 True, 시간 초과 False, 모름 None. 빠른 이동은 기다리는 동안 반사(monitor.reflex)가 누른다."""
+    moved = bot.wait_packet(lambda s: s.traveling, within, since=bot.input_mark)
+    if not moved:
+        bot.sleep(2, 3)
+    return moved
+
+
 def travel(bot: Bot, arrive: list[str], timeout: float) -> None:
     """'진행하기' 등으로 시작된 자동 이동이 끝나 arrive 중 하나가 보일 때까지 대기.
-    이동이 시작되면 한 번 빠른 이동(Bot.fast_travel)."""
+    빠른 이동은 반사(monitor.reflex)가 한다."""
     # 패킷: 자동 이동 시작이 오면 바로 (빠른 이동 가능 여부도 같이 온다). 모르면 예전처럼 2~3초 뒤 CLI 로
     moved = bot.wait_packet(lambda s: s.traveling, 5, since=bot.input_mark) is True  # 진행하기를 누른 뒤 이동이 시작됐나
     if moved:
@@ -55,7 +64,6 @@ def travel(bot: Bot, arrive: list[str], timeout: float) -> None:
     else:
         bot.sleep(2, 3)
         started(bot, arrive)
-    bot.fast_travel()
     # 이동이 끝났는데(패킷·CLI) 도착 화면이 한참 안 뜨면 엉뚱한 곳에 선 것 — 상한(timeout)까지 기다리지 않는다
     # (2026-10-26 요일 던전 입구에서 던전 창 없이 5분 서 있음)
     end = time.monotonic() + timeout
@@ -100,15 +108,15 @@ def where_settled(bot: Bot, where: Callable[[], str]) -> str:
 
 
 def wait_arrival(bot: Bot, visible: Callable[[], bool], timeout: float, shot: str, fail: str,
-                 still: int = 0, retry_fast: bool = False, interval: tuple[float, float] = (2, 2.5)) -> bool:
+                 still: int = 0, interval: tuple[float, float] = (2, 2.5)) -> bool:
     """'이동하기'·'바로 가기' 로 자동 이동을 시작한 뒤 도착 화면(visible — 입장 창·NPC 대화 등)이 뜰 때까지. 뜨면 True.
     로딩 동안은 화면을 보지 않는다. still 이 있으면 메인 화면에 멈춘(자동 이동 아님) 것을 still 번 연달아 보면 False —
     창 없이 멈춘 것이라 부르는 쪽이 메뉴에서 다시 연다 (걷는 중이거나 창이 떠 있으면 셈을 다시 — 막 뜬 창을 닫지 않게
-    ESC 는 누르지 않는다). retry_fast 면 늦게 시작한 자동 이동에 빠른 이동(T)을 한 번 될 때까지 해 본다.
+    ESC 는 누르지 않는다). 빠른 이동은 반사(monitor.reflex)가 한다.
     timeout(초, 각자 설정의 travel_timeout 등) 안에 못 닿으면 NotSeen(fail → 스크린샷 shot).
     어비스·레이드 입구, 나이트메어 드릴, 뱅가드 브리치, 필드 보스, NPC 대화(go_talk)가 같이 쓴다."""
     end = time.monotonic() + timeout
-    stopped, fast = 0, False
+    stopped = 0
     while time.monotonic() < end:
         if bot.map_loading():
             bot.wait_loaded(end - time.monotonic())
@@ -122,8 +130,6 @@ def wait_arrival(bot: Bot, visible: Callable[[], bool], timeout: float, shot: st
                     return False
             else:
                 stopped = 0
-        elif retry_fast and not fast:
-            fast = bot.fast_travel()
         bot.sleep(*interval)
     raise NotSeen(f"{fail} → {bot.snapshot(shot).name}")
 
@@ -151,7 +157,7 @@ def go_talk(bot: Bot, start: Callable[[], None], what: str, shot: str, timeout: 
     bot.log.info(f"{what} 으로 이동")
     # 도착해 대화가 열리면 끝 — 메뉴는 인사말을 넘긴 뒤에 뜬다
     wait_arrival(bot, lambda: dialogue.now(bot).open, timeout, shot + "_npc",
-                 f"{what} NPC 대화가 열리지 않음", retry_fast=True, interval=(1.5, 2))
+                 f"{what} NPC 대화가 열리지 않음", interval=(1.5, 2))
 
 
 def quick_nav(bot: Bot, tab_key: str, item_key: str, shot: str, prepare: Callable[[], None] | None = None) -> tuple[int, int]:

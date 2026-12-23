@@ -110,7 +110,7 @@ web/                          화면 (빌드 없이 <script> 여러 개가 같�
 | 콘텐츠 안에서 나가기 (나가기 → 확인 창 → 확인 → 밖 메인) | `tasks/exits.Exit` (확인 창 띄우기만 다르면 `open_dialog`) · 자리에 맞게 고르기 `exits.leave_instance` | `DungeonExit`, `abyss.AbyssExit`, `raid.RaidExit`/`ShipExit`, `drill.DrillExit`, `field_boss.FieldBossExit`, 실패 뒤 정리, 접속 |
 | 콘텐츠 안에서 끝날 때까지 지켜보기 (패킷으로 깨며 기다림 → 끝났나 → 쓰러짐·끼어든 창 → 부활 → 먹기·궁극기 → 시간 상한) | `tasks/fight.Fight` 를 상속해 `wake`·`packet_end`·`dead_end`·`screen_end` … 만 덮어씀 | `abyss.AbyssPlay`, `raid.RaidPlay`, `drill.ZoneFight` |
 | 메뉴(ESC)에서 콘텐츠 열기 (ESC 를 먹은 창은 넘기고 다시) | `ui_text.open_menu(bot, 글자 키, …)` | 어비스·레이드·나이트메어 드릴·필드 보스 |
-| '이동하기'·'바로 가기' 뒤 도착 화면(입장 창·NPC 대화)이 뜰 때까지 (로딩 동안 안 봄, 멈춤 n번 = 창 없이 멈춤, 늦은 빠른 이동) | `arrival.wait_arrival` (시간 상한은 각자 설정 키) | 어비스·레이드 입구, 드릴, 뱅가드, 필드 보스, `arrival.go_talk` |
+| '이동하기'·'바로 가기' 뒤 도착 화면(입장 창·NPC 대화)이 뜰 때까지 (로딩 동안 안 봄, 멈춤 n번 = 창 없이 멈춤) | `arrival.wait_arrival` (시간 상한은 각자 설정 키) | 어비스·레이드 입구, 드릴, 뱅가드, 필드 보스, `arrival.go_talk` |
 | 퀵 내비게이터('.')에서 탭 → 항목 (자리가 캐릭터 따라 달라 글자로 찾음) | `arrival.quick_nav(bot, 탭 글자 키, 항목 글자 키, …)` | 대장간 수리, 임무 게시판 |
 | 지금 마을 (CLI `ChannelDisplayName` 먼저, 답이 없으면 패킷) · 이름 비교(띄어쓰기 무시) | `worldmap.current_town` · `same_town` · `other_town` | 지도 장소 가기, 임무 게시판 |
 | 월드맵 → 마을 → 지역 맵 아이콘(그림)으로 '여기로 가기' 창까지 | `worldmap.pick_icon` | 임무 게시판 |
@@ -122,7 +122,8 @@ web/                          화면 (빌드 없이 <script> 여러 개가 같�
 | 연속 실행 제한 창 → 게임 다시 켜기 (창 감지 `run_limit_shown`, 창 닫기 신호 → 넥슨 플러그 바로실행 → 같은 캐릭터로 접속) | `restart.watch`·`now`·`run` · 큐 카드 `queue_api.RestartKind` · 맨 위에 올리기 `WorkQueue.put_first` | cutpoint, `outcome.escalate` |
 | 서버 연결 끊김 창(점검 등) → 게임 끄고 큐 일시정지 (창 감지 `server_down_shown` — 색 먼저, 글자로 확인) | `restart.server_down` · 큐 고리 `restart.set_pause_hook` | 점검자 `detect.look` SERVER_DOWN → `handlers.server_down`, `outcome.escalate` |
 | 인터페이스 PC·80% 맞추기 (한 번, 게임 안·콘텐츠 밖일 때) | `tasks/display.InterfaceFit` → `'interface'` 이벤트 | runner, Repeat |
-| 빠른 이동(T) — 이동 시작을 기다린 뒤 | `Bot.fast_travel(wait)` | 숙제 이동, 아르바이트(점검자), 어비스·레이드 입구, 수리 |
+| 반사 — 언제 뜰지 모르지만 뜨면 늘 같은 것을 하는 동작 (빠른 이동 T). 작업은 부르지 않고 자기 일의 결과만 본다. 막을 구간만 알린다 | `monitor/reflex` (`Reflex` 를 이어 `due`·`run`, `make()` 목록에 넣음) ← `Bot.check_reflex` (check_stop 이 0.1초마다) · 끄는 구간 `bot.reflex_off(이름)` | 모든 작업 (빠른 이동: 이동마다 한 번, `Bot.fast_travel` 이 누르고 예약 답 확인) |
+| '이동하기' 뒤 자동 이동이 시작될 때까지 | `arrival.travel_started(bot, 초)` | 어비스·레이드 입구, 드릴, 뱅가드, 필드 보스 |
 | 가방이 꽉 찼나 | `Bot.overweight()` (패킷, 모르면 CLI) | runner 접속 뒤, `Bot.check_weight` |
 | 궁극기·팔라딘 변신 (캐릭터마다 켜고 끔, 보스에서만은 기술마다, 판 진행 확인마다 tick) | `tasks/boss_skills.BossSkills` · 지금 캐릭터 설정으로 `BossSkills.for_current` · 보스전인가 `Repeat.boss_fight` · 콘텐츠 안인가 `inside` | Repeat(어비스·레이드), 드릴, 필드 보스 |
 | 판 사이 수리할지 / 수리했는데 그대로인지 | `tasks/repair.due` · `repair.run` | Repeat |
@@ -209,7 +210,7 @@ web/                          화면 (빌드 없이 <script> 여러 개가 같�
 - 인터페이스 맞추기: runner / 반복 실행부 → `InterfaceFit` (큐는 실제로 맞췄을 때만 기억)
 - 나가기: 네 벌 → `exits.Exit` (실패 뒤 정리·접속이 어비스·레이드 안도 처리)
 - 실패 가르기·가방 무게: runner 에만 → `outcome` · `Bot.overweight`
-- 빠른 이동: 네 벌 → `Bot.fast_travel`
+- 빠른 이동: 네 벌 → `Bot.fast_travel` → 작업마다 부르던 16곳 → 반사 `monitor/reflex.FastTravel` (2026-12-23)
 - 화면(web/daily.js): 어비스·레이드 탭 진행·시작·담기 → `onRepeatEvent` · `startRepeat` · `repeatSpec`,
   탭마다의 '시작'·'목표' → `qStart` · `qEnqueue` · `bindStartQueue`, 필드 보스 목록 → 파이썬 `field_boss.choices`
 - 화면(web/*.js, 2026-11-12): 모달 네 벌 → `openModal`, `<option>`·캐릭터 고르기 → `selectOptions` · `charOptions` · `charCheck`,

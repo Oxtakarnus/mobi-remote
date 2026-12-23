@@ -448,7 +448,6 @@ def _press_other(bot: Bot, card, exclude) -> str | None:
         return None
     bot.click(btn)
     bot.sleep(2, 2.5)
-    _fast_travel(bot)
     # CLI 퀘스트 목록은 '화면에 보이는' 추적 칸만 준다 → 창이 닫히고 추적 칸에 이 일이 뜰 때까지 몇 초 걸린다
     # (2026-10-22: 바로 물어 빈 목록 → 수락 안 된 것으로 보고 '막힘' 처리)
     for _ in range(8):
@@ -470,10 +469,6 @@ def _pressed_title(tracked: list[str], guess: str | None, exclude) -> str | None
 
 def _idle(bot: Bot) -> bool:
     return d.idle(bot)
-
-
-def _fast_travel(bot: Bot) -> bool:
-    return monitor.fast_travel(bot)
 
 
 def _settle(bot: Bot) -> None:
@@ -553,7 +548,6 @@ def _press_progress(bot: Bot, title: str) -> bool:
             return False
         bot.click(b)
         bot.sleep(2, 2.5)
-        _fast_travel(bot)
         return True
     return monitor.of(bot).act(Ctx("arbeit", title), "진행하기", do, lambda: _moved(bot), within=12) is not False
 
@@ -647,7 +641,6 @@ class _Job:
                 _press_progress(bot, title)
             else:
                 bot.log.info(f"아르바이트 '{title}': 채집 완료 → 게임이 완료하러 가는 중")
-                _fast_travel(bot)
             self.idle_since = None
             return _NEXT
         if self.gather.stalled:
@@ -773,7 +766,6 @@ def _press_apply(bot: Bot, at=None, skip=None) -> bool | None:
         return b
     bot.click(b)
     bot.sleep(2, 2.5)
-    _fast_travel(bot)
     return True
 
 
@@ -827,8 +819,6 @@ def _wait_accept(bot: Bot, mon, ctx: Ctx) -> bool:
         if stopped.see(idle):
             bot.log.info(f"아르바이트: 이동도 대화도 {stopped.grace:.0f}초 넘게 멈춤 → 수락 못 함")
             break
-        if not idle and seen.what == d.MAIN:
-            _fast_travel(bot)
         bot.sleep(0.5, 0.8)
     return False
 

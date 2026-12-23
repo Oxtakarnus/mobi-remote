@@ -155,7 +155,7 @@ class CheckAlterTest(unittest.TestCase):
         from test_arbeit_filter import _fixture
         ctx = mock.MagicMock(n={}, alter=(), alter_ok=lambda names: arbeit.quick_alter(self.bot, names))
         with mock.patch.object(cli_make, "_snapshot", return_value=self.queue("철괴(철 광석)", 9 * 3600)), \
-                mock.patch.object(handlers, "_short_toast", return_value=False), mock.patch.object(handlers, "fast_travel"):
+                mock.patch.object(handlers, "_short_toast", return_value=False):
             r = handlers.craft(self.bot, ctx, SimpleNamespace(frame=_fixture("alter_window_metal.png"), hit=None))
         self.assertEqual(r.result, "alter")
         self.assertEqual(ctx.alter, ())

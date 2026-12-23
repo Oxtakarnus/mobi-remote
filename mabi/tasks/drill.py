@@ -26,7 +26,7 @@ from ..ocr import find_texts, nospace, read_text
 from ..place import DRILL, on_map
 from . import entry, press, ui_text
 from .boss_skills import BossSkills
-from .arrival import wait_arrival
+from .arrival import travel_started, wait_arrival
 from .fight import Fight
 from .exits import Exit
 
@@ -121,7 +121,7 @@ def _to_enter(bot: Bot) -> None:
             return
         bot.log.info("드릴 입구에서 멂 → 이동하기")
         bot.key("space")
-        bot.fast_travel(wait=5)
+        travel_started(bot, 5)
         if not _travel(bot):
             bot.log.info("이동이 멈췄는데 드릴 창이 없음 → 메뉴에서 다시 엶")
     raise NotSeen(f"드릴 입구로 {MOVE_TRIES}번 가도 버튼이 '이동하기' 그대로 → {bot.snapshot('drill').name}")

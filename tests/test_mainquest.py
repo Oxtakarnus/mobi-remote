@@ -181,7 +181,6 @@ class TestProceed(unittest.TestCase):
                 self.cards(("두개의성벽", 1400, 260), ("진행하기", 1756, 569), ("[주간 목표] 모험가 길드의 정기 의뢰", 1500, 700), ("진행하기", 1756, 900)):
             self.assertTrue(w.proceed())
         b.click.assert_called_once_with((1756, 569))
-        self.assertTrue(w.want_fast)
 
     def test_starts_quest_not_in_cli_list(self):
         # 아직 시작하지 않은 퀘스트는 추적 칸에 없어 CLI 목록에 없다 (2026-12-17 세 캐릭터가 '없음' 으로 넘어감)
@@ -274,15 +273,6 @@ class TestTick(unittest.TestCase):
         self.assertIsNone(w.tick())
         b.click.assert_not_called()
         w.mon.check.assert_not_called()
-
-    def test_fast_travel_after_proceed(self):
-        b = fake_bot(self.STORY)
-        b.auto_traveling.return_value = True
-        w = walk(b, seen=d.Seen(d.MAIN, idle=False))
-        w.want_fast = True
-        w.tick()
-        b.fast_travel.assert_called_once()
-        self.assertFalse(w.want_fast)
 
     def test_busy_main_does_not_proceed(self):
         b = fake_bot(self.STORY)
