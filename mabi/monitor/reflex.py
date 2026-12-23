@@ -56,6 +56,72 @@ class Interrupt(Reflex):
             bot.interrupt_spent += time.monotonic() - t0
 
 
+# 클리어 화면 — 화면을 보는 간격 · 글자로도 보는 간격 · 보지 않고 빈 곳을 누르는 간격 (처음 BLIND_FIRST 번은 짧게) (초)
+TOUCH_LOOK = 1.0
+TOUCH_OCR = 3.0
+BLIND_FIRST, BLIND_GAP, BLIND_LATER = 3, 2.5, 10.0
+
+
+class ClearTouch(Reflex):
+    """클리어 화면 넘기기 — 던전·사냥터를 클리어했다는 패킷(그 화면이 뜨는 까닭)이 오면, 보상 화면(나가기·다시 하기)이 뜰
+    때까지 TOUCH_LOOK 초마다 화면을 보고 '화면을 터치해 주세요' 가 보이면 Space. 반투명 글자라 그림으로 잘 안 잡혀 TOUCH_OCR 초마다
+    글자로도 보고, 처음 BLIND_FIRST 번은 BLIND_GAP 초, 그 뒤엔 BLIND_LATER 초마다 보지 않고 빈 곳을 누른다 (clear.tap_blank —
+    메인 화면의 Space 는 자동 전투다). 던전은 터치 → 보상 상자 연출 → 보상 메뉴 순이라 연출을 본 뒤로는 글자가 보일 때만 (11-04).
+    연출·대화 중에는 누르지 않는다. 보상 화면이 보이면 그 클리어엔 손을 뗀다 — 무엇을 누를지(다시 하기·나가기)는 작업 몫.
+    클리어 기록·판 세기도 작업이 한다 (clear.cleared_now). 패킷이 없으면 하지 않는다 — 작업(clear._clear_show)이 예전처럼 누른다."""
+    name = "clear_touch"
+
+    def __init__(self):
+        self.kind = None
+        self._reset()
+
+    def _reset(self):
+        self.looked = self.ocr_at = self.touched = 0.0
+        self.blind, self.scened, self.done = 0, False, False
+
+    def due(self, bot) -> bool:
+        p = bot.packets
+        if not p.ok:
+            return False
+        from ..tasks.clear import touch_kind
+        kind = touch_kind(p.state)  # 일반 던전·사냥터만 (clear.TOUCH_MAPS)
+        if kind != self.kind:
+            self.kind = kind
+            self._reset()
+        if not kind or self.done:
+            return False
+        if p.state.cutscene:
+            self.scened = True
+            return False
+        if p.state.in_dialogue or time.monotonic() - self.looked < TOUCH_LOOK:
+            return False
+        return bool(bot.window.find())
+
+    def run(self, bot) -> None:
+        from ..monitor.detect import reward_button
+        from ..tasks.clear import tap_blank, touch_prompt, touch_prompt_visible
+        now = self.looked = time.monotonic()
+        frame = bot.frame()
+        if reward_button(bot, frame):
+            self.done = True  # 보상 화면 — 작업 몫
+            return
+        seen = touch_prompt(bot, frame, ocr=False)
+        if not seen and now - self.ocr_at >= TOUCH_OCR:
+            self.ocr_at = now
+            seen = touch_prompt_visible(bot, frame)
+        if seen:
+            self.touched = now
+            bot.key("space")
+            bot.log.info("클리어 화면 넘김 (화면 터치)")
+            return
+        if self.kind == "dungeon" and self.scened:
+            return
+        if now - self.touched >= (BLIND_GAP if self.blind < BLIND_FIRST else BLIND_LATER):
+            self.touched = now
+            self.blind += 1
+            tap_blank(bot)
+
+
 # 자동 이동이 시작된 뒤 T 를 누르기까지 (초) — 시작 신호와 같은 때 누르면 먹지 않을 수 있어 예전부터 0.5초 두었다
 FAST_AFTER = 0.5
 # 패킷을 못 쓸 때 CLI 로 자동 이동을 보는 간격 (초)
@@ -158,7 +224,7 @@ class Scene(Reflex):
 
 def make() -> list[Reflex]:
     """Bot 하나에 붙는 반사들 (반사마다 그 Bot 에서 기억하는 것이 있어 새로 만든다). 화면을 막는 끼어들기가 먼저."""
-    return [Interrupt(), Scene(), FastTravel()]
+    return [Interrupt(), Scene(), ClearTouch(), FastTravel()]
 
 
 def tick(bot, reflexes: list[Reflex], off) -> None:

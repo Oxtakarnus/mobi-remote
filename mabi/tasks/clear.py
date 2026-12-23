@@ -5,6 +5,7 @@ from .. import gamedata as gd
 from ..bot import Bot
 from ..exceptions import StepTimeout
 from ..game_state import FIELD_CLEARED, FIELD_INSIDE
+from ..place import DUNGEON, FIELD
 from .space import dungeon_state
 from .ui_text import has_word
 
@@ -73,13 +74,29 @@ CLEAR_KINDS = {
 }
 
 
+def packet_clear_kind(s) -> str | None:
+    """패킷 상태 s 로: 클리어 뒤 아직 그 안인 콘텐츠 ('field' · 'dungeon'), 아니면 None."""
+    return next((k for k, (cleared, _) in CLEAR_KINDS.items() if cleared(s)), None)
+
+
+# 클리어 화면을 반사(monitor.reflex.ClearTouch)가 넘기는 맵 — 일반 던전·사냥터. 어비스는 abyss.to_reward(뒤에서 돌아 키로),
+# 뱅가드 등 그 밖은 _clear_show 가 예전처럼 누른다
+TOUCH_MAPS = {"dungeon": DUNGEON, "field": FIELD}
+
+
+def touch_kind(s) -> str | None:
+    """패킷 상태 s 로: 반사가 클리어 화면을 넘길 콘텐츠 ('field' · 'dungeon'), 아니면 None. 반사와 _clear_show 가 같이 본다."""
+    kind = packet_clear_kind(s)
+    return kind if kind and s.channel_type == TOUCH_MAPS[kind] else None
+
+
 def clear_kind(bot: Bot) -> str | None:
     """패킷: 지금 클리어 뒤 연출 중인 콘텐츠 ('field' · 'dungeon'), 모르거나 이미 나왔으면 None."""
     st = bot.packets.state
     # 패킷이 없거나 콘텐츠 상태를 아직 모르면(클리어 화면에서 켬) CLI — CLI 로는 던전만 안다
     if not bot.packets.ok or (st.dungeon_state is None and st.field_state is None):
         return "dungeon" if dungeon_state(bot) == "Cleared" else None
-    return next((k for k, (cleared, _) in CLEAR_KINDS.items() if cleared(bot.packets.state)), None)
+    return packet_clear_kind(st)
 
 
 def field_cleared(bot: Bot) -> bool:
@@ -91,7 +108,8 @@ def _clear_show(bot: Bot, mon, d, end: float) -> None:
     """1단계 연출: 클리어 패킷 뒤 보상 메뉴(나가기·다시 하기)가 뜰 때까지. 장면 넘기기·화면 터치·퀘스트 완료 '확인'·대화는
     점검자가 넘기고, 그 밖에는 (HUD 가 보이든 모르는 화면이든) 화면 위쪽 빈 곳을 가끔 누른다 — 반투명 '화면을 터치해 주세요' 는
     그림으로 잘 안 잡힌다. 사냥터는 끝남 패킷이 클리어 화면보다 먼저 와서, 화면이 뜨기 전 메인 화면만 보고 떠났다 (2026-10-27).
-    메뉴가 뜨거나 그 콘텐츠를 나왔으면 (패킷) 끝. 패킷이 없으면 예전처럼 '화면 터치' 글자가 없는 메인 화면이 이어질 때까지."""
+    메뉴가 뜨거나 그 콘텐츠를 나왔으면 (패킷) 끝. 패킷이 없으면 예전처럼 '화면 터치' 글자가 없는 메인 화면이 이어질 때까지.
+    패킷으로 클리어를 알면 화면 터치·빈 곳 누르기는 반사(monitor.reflex.ClearTouch)가 하고 여기서는 기다린다."""
     from .. import monitor
     kind = clear_kind(bot)
     ctx = monitor.Ctx(bot.task_id or "dungeon", "클리어 뒤 연출", menus=True, finish_on={d.REWARD: "menu"})
@@ -120,7 +138,9 @@ def _clear_show(bot: Bot, mon, d, end: float) -> None:
             bot.sleep(1.0, 1.5)
             continue
         elif seen.what in (d.MAIN, d.UNKNOWN) and not (mon.dialog_opening() or bot.cutscene_playing()):
-            if kind:
+            if kind and _reflex_touches(bot):
+                pass  # 반사가 누른다
+            elif kind:
                 # 보지 않고 누르는 건 처음 3번만 2.5초 간격, 그 뒤엔 터치 글자가 보일 때 또는 10초에 한 번 — 요일 던전은
                 # 보상 메뉴까지 40초 가까이 걸려 그동안 빈 곳을 계속 눌렀다 (2026-11-04). 터치 글자는 클리어 뒤 5~13초에
                 # 뜨고 2~3번이면 넘어갔다 (10-25 로그). 사냥터의 반투명 글자는 잘 안 읽혀 10초 간격 누르기는 남긴다.
@@ -141,6 +161,12 @@ def _clear_show(bot: Bot, mon, d, end: float) -> None:
                 if quiet >= 3:
                     return
         bot.sleep(1.0, 1.5)
+
+
+def _reflex_touches(bot: Bot) -> bool:
+    """클리어 화면을 반사(ClearTouch)가 넘기나 — 패킷으로 클리어를 알고 반사가 켜져 있으면."""
+    return (bot.packets.ok and bot.reflexes is True and not bot.reflex_is_off("clear_touch")
+            and touch_kind(bot.packets.state) is not None)
 
 
 def handlers_touch(bot: Bot, ctx, seen) -> None:

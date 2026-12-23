@@ -23,6 +23,10 @@ class FakeBot:
         self.cfg = {"dungeon": {"window_close": None}}  # 잘못 열린 창 닫기는 이 시험에서 보지 않는다
         self.packets = SimpleNamespace(ok=True, state=None)
         self.log = logging.getLogger("test")
+        self.reflexes = False  # 반사(ClearTouch)가 없을 때 작업이 직접 누르는 길 — 반사가 있으면 test_reflex_touches
+
+    def reflex_is_off(self, name):
+        return False
 
     def sleep(self, a, b=None):
         self.clock.t += a
@@ -49,9 +53,11 @@ class FakeMon:
 
 
 class ClearShowTest(unittest.TestCase):
-    def run_show(self, prompt_visible=False, scene_at=None):
+    def run_show(self, prompt_visible=False, scene_at=None, reflexes=False, map_type="InstanceDungeon"):
         clock = Clock()
         bot = FakeBot(clock)
+        bot.reflexes = reflexes
+        bot.packets.state = SimpleNamespace(channel_type=map_type, dungeon_state="Cleared", field_state=None)
         touches = []
         self.how = []  # 'space' (글자를 봄) · 'blank' (보지 않고)
 
@@ -65,6 +71,12 @@ class ClearShowTest(unittest.TestCase):
                 mock.patch.object(clear, "tap_blank", press("blank")):
             clear._clear_show(bot, FakeMon(clock, menu_at=40, scene_at=scene_at), d, end=1000)
         return touches
+
+    def test_reflex_touches(self):
+        """패킷으로 클리어를 알고 반사가 켜져 있으면 누르기는 반사(ClearTouch) 몫 — 여기서는 기다리기만."""
+        self.assertEqual(self.run_show(prompt_visible=True, reflexes=True), [])
+        # 반사가 맡지 않는 맵(뱅가드 등)이면 반사가 켜져 있어도 여기서 누른다 — 아무도 안 누르는 틈이 없게
+        self.assertNotEqual(self.run_show(prompt_visible=True, reflexes=True, map_type="InstanceBattlefieldAssault"), [])
 
     def test_blind_touches_slow_down(self):
         """요일 던전은 보상 메뉴까지 40초 — 처음 3번 뒤로는 10초에 한 번만 (2026-11-04 빈 곳 연타)."""
