@@ -20,6 +20,7 @@ from .fight import watch
 from .space import hunt_quest, wait_dungeon
 from .steps import wait_until
 from .ui_text import has_word, read_button
+from .worldmap import go_to_place
 
 
 def _in_ctx(bot: Bot, what: str):
@@ -30,6 +31,71 @@ def _in_ctx(bot: Bot, what: str):
 DIFFICULTIES = ("일반", "어려움", "매우 어려움")   # 쉬운 것부터
 # 정한 층·구역이 열린 가장 높은 난이도 (사용자 2026-12-20). 설정의 "" 도 이것 — 창은 대개 높은 단계로 열려 뜻이 같다
 HIGHEST = "최고"
+
+
+# 임무 화면 (ui 키) — 단계 '진입' 뒤·'다시 하기' 뒤에 뜨는 것 (일반·심층·은동전·다시 하기)
+MISSION_SCREENS = ("dungeon_mission_enter", "dungeon_mission_enter_deep", "dungeon_mission_enter_silver", "dungeon_retry_enter")
+
+
+def mission_screens(bot: Bot) -> list[str]:
+    return [bot.ui[k] for k in MISSION_SCREENS]
+
+
+def open_window(bot: Bot, dungeon: str, deep: bool, timeout: float) -> None:
+    """지도로 던전 입구까지 가서 던전 창을 열고 고른 탭(던전 / 심층 던전)으로. 심층 던전이 있는 던전(피오드·룬다 제외)은
+    창이 '심층 던전' 탭으로 열린다 — 일반 던전을 돌 땐 반드시 '던전' 탭으로 바꾼다 (구역 확인·입장 가격 확인으로 한 번 더 막는다).
+    '심층 던전' 탭은 글자로 누른다. 탭이 없으면 그 던전엔 심층 던전이 없다."""
+    from ..ocr import find_texts, nospace
+    ui = bot.ui
+    m = go_to_place(bot, dungeon, arrive=[ui["dungeon_tab_normal"], ui["dungeon_tab_deep"]], timeout=timeout)
+    bot.sleep(1, 1.5)
+    if deep and m.name != ui["dungeon_tab_deep"]:
+        want = nospace(gd.text("deep_tab"))
+        hit = next(((x, y) for t, x, y in find_texts(bot.frame(), gd.region("dungeon_tabs")) if nospace(t) == want), None)
+        if hit is None:
+            raise CannotProceed(f"'{dungeon}' 던전 창에 심층 던전 탭이 없음 → {bot.snapshot('dungeon_tab').name}")
+        bot.click(hit)
+        bot.wait(ui["dungeon_tab_deep"], timeout=5)
+        bot.sleep(0.8, 1.2)
+    elif not deep and m.name == ui["dungeon_tab_deep"]:
+        bot.click(ui["dungeon_tab_normal_off"], timeout=5)
+        bot.wait(ui["dungeon_tab_normal"], timeout=5)
+        bot.sleep(0.8, 1.2)
+
+
+def open_mission(bot: Bot, press: bool = True) -> None:
+    """던전 창에서 단계 '진입'(Space) → 임무 화면이 뜰 때까지. press=False 면 이미 눌렀다 (보상 화면의 '다시 하기').
+    점검자가 막는 화면을 먼저 정리한다. 다시 누르지는 않는다 — 임무 화면이 늦게 뜬 것이면 두 번째 Space 가 가격 확인 없이
+    '입장하기' 가 된다."""
+    missions = mission_screens(bot)
+    if press:
+        from .. import monitor
+        ctx = monitor.Ctx(bot.task_id or "dungeon", "던전 단계 진입", keep_dungeon_window=True)
+        if not monitor.of(bot).act(ctx, "단계 진입", lambda: bot.key("space"),
+                                   lambda: any(bot.exists(n) for n in missions), within=15, tries=1):
+            raise StepTimeout(f"던전 창에서 진입했는데 임무 화면이 안 뜸 → {bot.snapshot('dungeon_mission').name}")
+    bot.wait_any(missions, timeout=15)
+    bot.sleep(0.8, 1.2)
+
+
+def select_unlocked(bot: Bot, dungeon: str, difficulty: str, floor: int, zone: int, deep: bool, timeout: float) -> str:
+    """던전 창 열기 → 난이도·층·구역 → 임무 화면까지 가서 이 캐릭터가 들어갈 수 있나 본다. 고른 난이도를 돌려준다.
+    구역 표시는 있는데 임무 화면이 잠겼다고 하면 (입장 전이라 비용은 그대로) 최고 난이도로 돌 땐 한 단계 낮춰 다시 —
+    임무 화면에서 던전 창으로 돌아가는 길은 확인 전이라 나와서 지도로 다시 연다. 정한 난이도·가장 쉬운 것이면 Locked."""
+    highest = difficulty in ("", HIGHEST)
+    below = None
+    while True:
+        open_window(bot, dungeon, deep, timeout)
+        chosen = select_zone(bot, difficulty, floor, zone, below=below, deep=deep)
+        open_mission(bot)
+        lock = entry_lock(bot)
+        if not lock:
+            return chosen
+        if not highest or chosen in ("", DIFFICULTIES[0]):
+            raise Locked(f"미해금 — {lock}")
+        bot.log.info(f"'{chosen}' {floor}층 {zone}구역은 아직 못 돎 ({lock}) → 한 단계 낮춰 다시")
+        below = chosen
+        bot.to_main()
 
 
 def difficulty_buttons(bot: Bot) -> list[tuple[str, tuple[int, int]]]:
@@ -175,25 +241,13 @@ def mission_button(bot: Bot, expect_cost: int) -> tuple[int | None, str, str]:
 
 def enter_from_dungeon_window(bot: Bot, clear_timeout: float, extra_loot: int = 0,
                               expect_cost: int | None = None, again: str | None = None,
-                              retry: bool = False) -> str:
+                              on_mission: bool = False) -> str:
     """던전 창(단계 선택)이 열린 상태에서 선택된 단계로 입장해 끝까지 진행. 반환 'clear' | 'fail' | 'again'.
     expect_cost 가 있으면 임무 화면의 입장 버튼 가격(예: 은동전 20 = 소탕 10 + 더블 루팅 10)을 확인한다.
-    retry: 직전 보상 화면에서 '다시 하기'를 눌러 이미 임무 화면이 열려 있음 (단계 '진입' 생략).
+    on_mission: 단계 '진입' 을 이미 눌렀다 (select_unlocked · 보상 화면의 '다시 하기') — 임무 화면만 기다린다.
     again: 보상 화면에서 누를 반복 버튼('다시 하기'), 또는 보상 화면에서 그 버튼(누르지 않으면 None)을 돌려주는 함수.
     누르면 'again' 을 반환한다."""
-    ui = bot.ui
-    missions = [ui["dungeon_mission_enter"], ui["dungeon_mission_enter_deep"], ui["dungeon_mission_enter_silver"],
-                ui["dungeon_retry_enter"]]
-    if not retry:
-        # 단계 '진입' (점검자가 막는 화면을 먼저 정리). 다시 누르지는 않는다 — 임무 화면이 늦게 뜬 것이면
-        # 두 번째 Space 가 가격 확인 없이 '입장하기' 가 된다
-        from .. import monitor
-        ctx = monitor.Ctx(bot.task_id or "dungeon", "던전 단계 진입", keep_dungeon_window=True)
-        if not monitor.of(bot).act(ctx, "단계 진입", lambda: bot.key("space"),
-                                   lambda: any(bot.exists(n) for n in missions), within=15, tries=1):
-            raise StepTimeout(f"던전 창에서 진입했는데 임무 화면이 안 뜸 → {bot.snapshot('dungeon_mission').name}")
-    bot.wait_any(missions, timeout=15)
-    bot.sleep(0.8, 1.2)
+    open_mission(bot, press=not on_mission)
     lock = entry_lock(bot)
     if lock:
         raise Locked(f"미해금 — {lock}")

@@ -9,13 +9,12 @@
 """
 from .. import gamedata as gd
 from ..bot import Bot
-from ..exceptions import CannotProceed, Locked, NotSeen, StepTimeout
+from ..exceptions import CannotProceed, NotSeen, StepTimeout
 from ..place import DUNGEON, place
 from . import exits
-from .dungeon import DIFFICULTIES, HIGHEST, entry_lock, select_zone, wait_entered
+from .dungeon import DIFFICULTIES, HIGHEST, select_unlocked, wait_entered
 from .repeat import Repeat
 from .ui_text import has_word, read_button
-from .worldmap import go_to_place
 
 DEEP = "심층"  # 난이도 칸의 심층 던전 (일반 심층 — 고난도 '매우 어려움' 이 열린 던전도 '어려움' 으로, dungeon.deep_plain)
 CHOICES = [HIGHEST, *DIFFICULTIES, DEEP]  # 카드 난이도 칸
@@ -30,35 +29,6 @@ def _texts(bot: Bot, key: str, frame=None):
 def _same(a: str, b: str) -> bool:
     from ..ocr import nospace
     return nospace(a) == nospace(b)
-
-
-def open_window(bot: Bot, dungeon: str, deep: bool) -> None:
-    """지도로 던전 입구까지 가서 던전 창을 열고 고른 탭(던전 / 심층 던전)으로."""
-    ui = bot.ui
-    m = go_to_place(bot, dungeon, arrive=[ui["dungeon_tab_normal"], ui["dungeon_tab_deep"]],
-                    timeout=bot.cfg["silver"]["travel_timeout"])
-    bot.sleep(1, 1.5)
-    if deep and m.name != ui["dungeon_tab_deep"]:
-        # '심층 던전' 탭 (선택 안 된 것) — 글자로 누른다. 탭이 없으면 그 던전엔 심층 던전이 없다
-        hit = next(((x, y) for t, x, y in _texts(bot, "dungeon_tabs") if _same(t, gd.text("deep_tab"))), None)
-        if hit is None:
-            raise CannotProceed(f"'{dungeon}' 던전 창에 심층 던전 탭이 없음 → {bot.snapshot('wing_tab').name}")
-        bot.click(hit)
-        bot.wait(ui["dungeon_tab_deep"], timeout=5)
-        bot.sleep(0.8, 1.2)
-    elif not deep and m.name == ui["dungeon_tab_deep"]:
-        bot.click(ui["dungeon_tab_normal_off"], timeout=5)
-        bot.wait(ui["dungeon_tab_normal"], timeout=5)
-        bot.sleep(0.8, 1.2)
-
-
-def open_mission(bot: Bot) -> None:
-    """던전 창에서 Space('…구역 진입') → 임무 화면."""
-    ui = bot.ui
-    bot.key("space")
-    bot.wait_any([ui["dungeon_mission_enter"], ui["dungeon_mission_enter_deep"], ui["dungeon_mission_enter_silver"],
-                  ui["dungeon_retry_enter"]], timeout=15)
-    bot.sleep(0.8, 1.2)
 
 
 def sweep_off(bot: Bot) -> None:
@@ -129,21 +99,8 @@ class WingStart(Repeat):
             raise CannotProceed(f"알 수 없는 난이도 '{diff}' ({' / '.join(CHOICES)})")
         exits.leave_instance(bot)  # 이 캐릭터가 이미 던전 안(지난 매크로)이면 나와서 다시 들어간다
         bot.to_main()
-        below = None
-        while True:
-            self.emit(stage="entry")
-            open_window(bot, a["dungeon"], deep)
-            chosen = select_zone(bot, diff, floor, zone, below=below, deep=deep)
-            open_mission(bot)
-            lock = entry_lock(bot)
-            if not lock:
-                break
-            # 구역 표시는 있는데 임무 화면이 잠겼다고 한다 — 최고 난이도면 한 단계 낮춰 다시 (silver.dungeon_once 와 같다)
-            if diff != HIGHEST or chosen in ("", DIFFICULTIES[0]):
-                raise Locked(f"미해금 — {lock}")
-            bot.log.info(f"'{chosen}' {floor}층 {zone}구역은 아직 못 돎 ({lock}) → 한 단계 낮춰 다시")
-            below = chosen
-            bot.to_main()
+        self.emit(stage="entry")
+        chosen = select_unlocked(bot, a["dungeon"], diff, floor, zone, deep, bot.cfg["silver"]["travel_timeout"])
         sweep_off(bot)
         retry_on(bot)
         price, win, ko = read_button(bot.frame(), gd.region("wing_enter"))

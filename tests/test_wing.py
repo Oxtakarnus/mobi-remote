@@ -111,10 +111,10 @@ def make_start(difficulty="최고", floor=1, zone=3):
 
 class LoopTest(unittest.TestCase):
     def go(self, w, chosen, locks, button=("3", "입장하기", "입장하기")):
-        with mock.patch.object(wing, "open_window") as ow, \
-                mock.patch.object(wing, "select_zone", side_effect=chosen) as sz, \
-                mock.patch.object(wing, "open_mission"), \
-                mock.patch.object(wing, "entry_lock", side_effect=locks), \
+        with mock.patch.object(dungeon, "open_window") as ow, \
+                mock.patch.object(dungeon, "select_zone", side_effect=chosen) as sz, \
+                mock.patch.object(dungeon, "open_mission"), \
+                mock.patch.object(dungeon, "entry_lock", side_effect=locks), \
                 mock.patch.object(wing, "sweep_off") as so, mock.patch.object(wing, "retry_on") as ro, \
                 mock.patch.object(wing, "read_button", return_value=button), \
                 mock.patch.object(wing, "wait_entered", return_value="InProgress"), \
@@ -125,7 +125,7 @@ class LoopTest(unittest.TestCase):
     def test_enters_with_wings(self):
         w, bot = make_start()
         ow, sz, so, ro = self.go(w, ["어려움"], [None])
-        self.assertEqual(ow.call_args.args[1:], ("피오드 던전", False))
+        self.assertEqual(ow.call_args.args[1:], ("피오드 던전", False, 1))  # 던전 창 열기는 dungeon.select_unlocked
         so.assert_called_once()
         ro.assert_called_once()
         bot.step.assert_called_once()

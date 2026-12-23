@@ -128,32 +128,36 @@ class HighestTest(unittest.TestCase):
         pz.assert_called_once()
 
 
-class SilverStepDownTest(unittest.TestCase):
-    def setUp(self):
-        self.c = {"dungeon": "피오드 던전", "difficulty": "최고", "floor": 1, "zone": 3, "clear_timeout": 1,
-                  "dungeon_cost": 20, "travel_timeout": 1}
+class StepDownTest(unittest.TestCase):
+    """dungeon.select_unlocked — 임무 화면이 잠겼다고 하면 최고 난이도일 때만 한 단계 낮춰 다시 (은동전·날개 매크로 같이)."""
 
-    def go(self, chosen, enter):
+    def go(self, chosen, locks, difficulty="최고"):
         bot = mock.MagicMock()
-        with mock.patch.object(silver, "_open_dungeon_window") as opened, \
-                mock.patch.object(silver, "select_zone", side_effect=chosen) as sz, \
-                mock.patch.object(silver, "enter_from_dungeon_window", side_effect=enter):
-            return silver.dungeon_once(bot, self.c), sz, opened
+        with mock.patch.object(dungeon, "open_window") as opened,                 mock.patch.object(dungeon, "select_zone", side_effect=chosen) as sz,                 mock.patch.object(dungeon, "open_mission"),                 mock.patch.object(dungeon, "entry_lock", side_effect=locks):
+            return dungeon.select_unlocked(bot, "피오드 던전", difficulty, 1, 3, False, 1), sz, opened
 
     def test_mission_lock_steps_down(self):
-        got, sz, opened = self.go(["매우 어려움", "어려움"], [Locked("매우 어려움 1층 2구역을 클리어해야"), "clear"])
-        self.assertEqual(got, "clear")
+        got, sz, opened = self.go(["매우 어려움", "어려움"], ["매우 어려움 1층 2구역을 클리어해야", None])
+        self.assertEqual(got, "어려움")
         self.assertEqual(sz.call_args_list[1].kwargs["below"], "매우 어려움")
         self.assertEqual(opened.call_count, 2)
 
     def test_easiest_locked_passes(self):
         with self.assertRaises(Locked):
-            self.go(["일반"], [Locked("잠김")])
+            self.go(["일반"], ["잠김"])
 
     def test_fixed_difficulty_does_not_step_down(self):
-        self.c["difficulty"] = "어려움"
         with self.assertRaises(Locked):
-            self.go(["어려움"], [Locked("잠김")])
+            self.go(["어려움"], ["잠김"], difficulty="어려움")
+
+    def test_silver_uses_it(self):
+        bot = mock.MagicMock()
+        c = {"dungeon": "피오드 던전", "difficulty": "최고", "floor": 1, "zone": 3, "clear_timeout": 1,
+             "dungeon_cost": 20, "travel_timeout": 1}
+        with mock.patch.object(silver, "select_unlocked") as su,                 mock.patch.object(silver, "enter_from_dungeon_window", return_value="clear") as enter:
+            self.assertEqual(silver.dungeon_once(bot, c), "clear")
+        self.assertEqual(su.call_args.args[1:], ("피오드 던전", "최고", 1, 3, False, 1))
+        self.assertTrue(enter.call_args.kwargs["on_mission"])
 
 
 class SilverPassTest(unittest.TestCase):
