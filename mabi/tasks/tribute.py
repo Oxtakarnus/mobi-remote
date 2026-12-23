@@ -148,7 +148,7 @@ def run(bot: Bot, cfg: dict) -> str:
         with_retries(bot, "심층 던전 입구로 가기", go)
         # 탭이 보인 직후엔 난이도 버튼이 아직 덜 그려졌을 수 있다 (2026-10-22 오탐) → 몇 초 기다려 본다
         try:
-            bot.wait(c["very_hard"], timeout=5)
+            bot.wait(bot.ui["dungeon_deep_veryhard"], timeout=5)
         except StepTimeout:
             raise RuntimeError(f"던전 창에서 '매우 어려움'이 선택되어 있지 않음 → {bot.snapshot('tribute').name}")
         results.append(enter_from_dungeon_window(bot, c["clear_timeout"]))

@@ -100,7 +100,7 @@ class WingStart(Repeat):
         exits.leave_instance(bot)  # 이 캐릭터가 이미 던전 안(지난 매크로)이면 나와서 다시 들어간다
         bot.to_main()
         self.emit(stage="entry")
-        chosen = select_unlocked(bot, a["dungeon"], diff, floor, zone, deep, bot.cfg["silver"]["travel_timeout"])
+        chosen = select_unlocked(bot, a["dungeon"], diff, floor, zone, deep, a["travel_timeout"])
         sweep_off(bot)
         retry_on(bot)
         price, win, ko = read_button(bot.frame(), gd.region("wing_enter"))

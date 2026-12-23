@@ -348,7 +348,7 @@ class Walk:
             # 버튼 없는 영상(자막만): 화면을 길게 누르면 넘어가는 것이 있다 (드릴 입장 컷신). 안 넘어가면 끝날 때까지 기다린다
             self.pressed += 1
             bot.log.info(f"메인 퀘스트: 버튼 없는 화면 {gone:.0f}초 → 길게 눌러 봄 ({self.pressed}번째)")
-            bot.long_press(*gd.point("screen_center"), bot.cfg["drill"]["scene_press"])
+            bot.long_press(*gd.point("screen_center"), bot.cfg["timing"]["scene_press"])
         bot.sleep(1)
         return None
 

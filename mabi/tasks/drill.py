@@ -157,7 +157,7 @@ def skip_cutscene(bot: Bot) -> None:
             continue
         if bot.cutscene_playing() and pressed < 3:
             bot.log.info("드릴 입장 컷신 → 길게 눌러 넘김")
-            bot.long_press(*gd.point("screen_center"), bot.cfg["drill"]["scene_press"])
+            bot.long_press(*gd.point("screen_center"), bot.cfg["timing"]["scene_press"])
             pressed += 1
             bot.sleep(1.0, 1.5)
             continue

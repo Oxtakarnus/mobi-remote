@@ -14,7 +14,7 @@ def scene_bot(boss=False):
         m.apply("abyss.campfire", {})
     m.apply("cutscene.play", {})
     bot = mock.MagicMock(packets=m)
-    bot.cfg = {"drill": {"scene_press": 2.5}}
+    bot.cfg = {"timing": {"scene_press": 2.5}}
     return m, bot
 
 

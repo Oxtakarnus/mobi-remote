@@ -156,7 +156,7 @@ def select_zone(bot: Bot, difficulty: str, floor: int, zone: int, below: str | N
 
 def deep_very_hard(bot: Bot) -> bool:
     """심층 던전 창이 '매우 어려움'(그 주 고난도 심층 — 공물 퀘스트가 가는 곳)으로 선택돼 있나. 공물 숙제와 같은 그림."""
-    return bot.exists(bot.cfg["tribute"]["very_hard"])
+    return bot.exists(bot.ui["dungeon_deep_veryhard"])
 
 
 def deep_plain(bot: Bot) -> None:

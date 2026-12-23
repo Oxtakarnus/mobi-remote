@@ -165,7 +165,7 @@ def referenced_templates(cfg: dict) -> list[str]:
         add(dm.get(k))
     for section, keys in {"weekday_dungeon": ("tag", "go", "dungeon_tab"),
                           "silver": (),
-                          "tribute": ("quest_card", "quest_go", "dungeon_tab", "very_hard"),
+                          "tribute": ("quest_card", "quest_go", "dungeon_tab"),
                           "black_hole": ("card",)}.items():
         for k in keys:
             add(cfg[section].get(k))

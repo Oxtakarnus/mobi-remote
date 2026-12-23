@@ -100,7 +100,7 @@ class DeepZoneTest(unittest.TestCase):
 def make_start(difficulty="최고", floor=1, zone=3):
     bot = mock.MagicMock()
     cfg = {"wing": {"dungeon": "피오드 던전", "difficulty": difficulty, "floor": floor, "zone": zone, "slot": 0,
-                    "runs": 0, "minutes": 0}, "silver": {"travel_timeout": 1}, "timing": {"loading": 1}}
+                    "runs": 0, "minutes": 0, "travel_timeout": 1}, "timing": {"loading": 1}}
     with mock.patch("mabi.tasks.repeat.Repeat.__init__", return_value=None):
         w = wing.WingStart(bot, cfg)
     w.bot, w.cfg, w.a, w.stat = bot, cfg, cfg["wing"], {}

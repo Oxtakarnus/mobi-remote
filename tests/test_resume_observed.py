@@ -218,7 +218,7 @@ class TributeClearedTest(unittest.TestCase):
         b = self.tbot(resume, rows)
         b.read_counter.return_value = 4
         b.session.login_at = 0.0
-        c = {"cost": 2, "quest_wait": wait, "quest_login_wait": 600, "max_runs": 0, "very_hard": "x"}
+        c = {"cost": 2, "quest_wait": wait, "quest_login_wait": 600, "max_runs": 0}
         seen = iter(visible)
         with (mock.patch.object(tribute.situation, "dungeon_tab", return_value=None),
               mock.patch.object(tribute, "quest_visible", side_effect=lambda bot: next(seen, visible[-1]))):

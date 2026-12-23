@@ -85,7 +85,7 @@ class SceneSkip:
             tries.append(f"{how} {time.monotonic() - start:.1f}초")
             st.scene_tried = p.state.entered_at
             if where is None:
-                bot.long_press(*gd.point("screen_center"), bot.cfg["drill"]["scene_press"])
+                bot.long_press(*gd.point("screen_center"), bot.cfg["timing"]["scene_press"])
             else:
                 bot.click(where)
             if bot.wait_packet(lambda s: not s.cutscene, TAKES):

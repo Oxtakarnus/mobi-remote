@@ -85,6 +85,7 @@ tribute = [310, 155, 60, 35]
 loading = 120                         # 던전·사냥터 입장/퇴장 로딩을 기다리는 최대 초 (느린 PC 면 늘린다)
 after_map = 15                        # 맵에 들어온 뒤 이만큼(초)은 메인 화면이 안 보여도 ESC 를 누르지 않고 기다린다
 smithy_travel = 300                   # 판 사이 수리: 대장간으로 가서 대장간 NPC 대화가 열릴 때까지 기다리는 최대 초
+scene_press = 2.5                     # 버튼 없는 컷신 넘기기: 화면을 누르고 있는 시간 (초) — 드릴 첫 입장·어비스 그 주 첫 입장·메인 퀘스트 영상
 
 [ui]
 main_hud = "hud_main"                 # 필드 메인 화면의 메뉴 버튼 'ESC' 글자 (창이 열려 있으면 가려짐)
@@ -109,6 +110,7 @@ dungeon_mission_enter_silver = "dungeon_mission_enter_silver"  # 일반 던전 �
 dungeon_tab_normal = "dungeon_tab_normal_on"   # 일반 던전 창의 '던전' 탭 (선택된 상태)
 dungeon_tab_normal_off = "dungeon_tab_normal_off"  # '던전' 탭 (선택 안 된 상태). 이번 주 심층 던전이면 심층 탭으로 열린다
 dungeon_tab_deep = "dungeon_tab_deep_on"     # '심층 던전' 탭 (선택된 상태)
+dungeon_deep_veryhard = "dungeon_deep_veryhard_on"  # 심층 던전 창의 '매우 어려움' 선택된 상태 (그 주 고난도 심층 — 공물 퀘스트가 가는 곳)
 dungeon_diff_normal = "dungeon_diff_normal"    # 던전 창 난이도 '일반'
 dungeon_diff_hard = "dungeon_diff_hard"        # 던전 창 난이도 '어려움'
 enter_button_region = [1030, 980, 600, 60]     # 던전 창 '…진입' 버튼 글자 영역 (OCR 확인용)
@@ -365,7 +367,6 @@ cost = 2                              # 1회 입장에 필요한 공물
 quest_card = "quest_card_tribute"     # 퀘스트 창 메인 탭의 고난도 퀘스트 카드 제목
 quest_go = "quest_go_orange"          # 메인 퀘스트 카드의 주황색 '진행하기'
 dungeon_tab = "dungeon_tab_deep_on"   # 이동 도착 후 던전 창의 '심층 던전' 탭 (선택된 상태)
-very_hard = "dungeon_deep_veryhard_on" # '매우 어려움' 선택된 상태
 quest_wait = 180                      # 퀘스트가 나타날 때까지 최대 대기 (초). 앞 숙제를 하는 동안 보통 뜬다. 안 뜨면 건너뜀
 quest_login_wait = 600                # 리모콘이 접속시킨 캐릭터면 접속 뒤 이 초까지는 기다린다 (퀘스트는 접속 몇 분 뒤에 뜸)
 max_runs = 1                          # 숙제로는 하루 1회 (고난도 심층 퀘스트 한 번 깨면 완료). 공물이 남아도 더 돌지 않는다
@@ -444,7 +445,6 @@ goal = 20                            # 보상은 20구역까지라 거기서 멈
 travel_timeout = 600                 # 드릴 입구까지 이동 상한 (초)
 zone_limit = 120                     # 게임의 구역 제한 시간 (초) — 넘기면 결과가 안 와도 끝난 것으로 보고 화면을 본다
 enter_wait = 25                      # '입장하기' 뒤 드릴에 들어가기 시작할 때까지 (초)
-scene_press = 2.5                    # 첫 입장 컷신 넘기기: 화면을 누르고 있는 시간 (초)
 background = true                    # 입장 뒤로는 게임을 뒤로 보내고 키는 창에 직접 보낸다
 
 [mainquest]
@@ -465,7 +465,7 @@ quiet = 150                          # 전투 말고 이만큼 아무 변화가 
 unknown = 300                        # 아는 화면이 아닌 채 이만큼이면 멈춘다 (초) — 못 넘기는 영상이 2분 30초쯤 간다
 end_wait = 8                        # 스토리 퀘스트가 안 보인 채 이만큼이면 끝난 것으로 본다 (초)
 end_checks = 2             # 퀘스트 창 메인 탭에 스토리 카드가 이만큼 연달아 안 보이면 끝 (글자를 한 번 못 읽은 것으로 끝내지 않는다)
-press_after = 8                      # 버튼 없는 영상: 이만큼 뒤부터 화면을 길게 눌러 본다 (초, 누르는 시간은 [drill] scene_press)
+press_after = 8                      # 버튼 없는 영상: 이만큼 뒤부터 화면을 길게 눌러 본다 (초, 누르는 시간은 [timing] scene_press)
 press_every = 20                     # 안 넘어가면 이만큼마다 다시 (초)
 silver_cost = 10                     # 사냥터·던전 한 판의 은동전 (더블 루팅을 끈 값) — 모자라면 입장하지 않고 멈춘다
 card_height = 430                    # 퀘스트 창 카드 하나의 높이 — 제목 아래 이 안의 '진행하기' 가 그 카드의 것
@@ -511,6 +511,7 @@ difficulty = "최고"                   # "최고" = 정한 층·구역이 열�
 floor = 1                             # 층 (1, 2)
 zone = 3                              # 구역 (1, 2, 3=보스)
 slot = 0                              # 이 슬롯 캐릭터로 접속해서 한다 (0 = 지금 접속한 캐릭터 그대로)
+travel_timeout = 300                  # 지도로 던전 입구까지 가서 던전 창이 뜰 때까지 최대 (초)
 runs = 0                              # 쓰지 않음 (반복 틀과 모양을 맞춘 것 — 들어간 뒤 반복은 게임이 한다)
 minutes = 0
 
