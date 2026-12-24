@@ -69,15 +69,15 @@ class RowsTest(unittest.TestCase):
         add(t, 5, 5, dur=-9.46e10)
         add(t, 6, 6, dur=-9.46e10, stack=40)
         add(t, 7, 7, dur=5, stack=2)
+        add(t, 8, 2, caster=OTHER)                      # 남이 건 작열 → 남의 것 칸
         r = B.rows(t.snapshot(), table, ME, t.live[1].at, B.clean({}))
-        self.assertEqual([i["name"] for i in r["core"]], ["화신"])
-        self.assertEqual(r["core"][0]["stack"], 2)
-        self.assertTrue(r["core"][0]["theirs"])                  # 남은 시간이 긴 쪽(파티원 것)
-        self.assertEqual([i["name"] for i in r["others"]], ["작열", "침식"])
+        self.assertEqual([i["name"] for i in r["mine"]], ["화신", "작열", "침식"])
+        self.assertEqual(r["mine"][0]["stack"], 2)                # 내가 건 화신 (id 7)
+        self.assertEqual([i["name"] for i in r["theirs"]], ["화신", "작열"])  # 파티원이 건 화신 (id 1)
         self.assertEqual([i["name"] for i in r["debuffs"]], ["오염"])
-        r = B.rows(t.snapshot(), table, ME, t.live[1].at, B.clean({"forever": True, "debuffs": False}))
-        self.assertIn("깨달음", [i["name"] for i in r["others"]])
-        self.assertEqual(r["debuffs"], [])
+        r = B.rows(t.snapshot(), table, ME, t.live[1].at, B.clean({"forever": True, "debuffs": False, "theirs": False}))
+        self.assertIn("깨달음", [i["name"] for i in r["mine"]])
+        self.assertEqual((r["debuffs"], r["theirs"]), ([], []))
 
     def test_clean_and_seconds(self):
         from gui_app import buff_overlay as B

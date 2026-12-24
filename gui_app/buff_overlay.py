@@ -1,16 +1,16 @@
 """버프 오버레이 — 내 캐릭터에 걸린 버프를 게임 화면 위에 크게 띄운다 (2026-12-24 사용자 구상, WoW 애드온처럼).
 
 게임 기본 표시는 20×26 픽셀 공용 그림이라 무슨 버프인지 알 수 없다. 패킷으로 따라간 버프(mabi.buffs.tracker)를
-게임 시트 버프 표(mabi.buffs.table)로 이름·종류·아이콘을 붙여 세 줄로 그린다:
-  핵심   스킬에서 나온 버프 (나·파티원 스킬 — 화신·평안·지휘관 …) — 스킬 아이콘 + 남은 초 + 지난 시간 덮개 + 중첩.
-         남이 건 것은 왼쪽 위에 점.
-  그 밖  룬·오브젝트 등 이로운 것 — 작은 아이콘 + 짧은 이름 (게임 그림만으로는 구분이 안 된다)
-  해로움 Debuff — 빨간 테두리
-게임 내부 버프(이름에 '비표시' 등)는 그리지 않는다. 영구 버프는 핵심만 그린다 (설정 forever 로 다 그리기).
+게임 시트 버프 표(mabi.buffs.table)로 이름·종류·아이콘을 붙여 건 쪽으로 세 줄을 그린다 (rows):
+  내 것    내 스킬·룬 효과 — 큰 아이콘
+  남의 것  파티원 스킬 등 — 조금 작게
+  해로움   Debuff — 작게, 빨간 테두리
+칸마다 아이콘 + 남은 초 + 지난 시간 덮개 + 중첩(오른쪽 아래). 스킬에서 나온 버프는 스킬 아이콘, 아니면 게임 버프 그림에
+이름을 붙인다 (그림만으로는 구분이 안 된다). 게임 내부 버프(이름에 '비표시' 등)는 그리지 않는다.
 
 개발 중이라 캡처에 잡힌다 (사용자 2026-12-24: 밖에서도 보이게). 대신 봇이 화면을 찍는 동안만 숨는다 (screen.add_grab_veil —
 작업 큐 오버레이가 캡처 제외가 안 걸린 PC 에서 쓰는 것과 같다). 클릭은 통과하고 포커스를 가져가지 않는다.
-설정(settings.json 'buffOverlay'): on · x·y(핵심 줄 가운데, 게임 화면 %) · size(s/m/l) · others · debuffs · forever.
+설정(settings.json 'buffOverlay'): on · x·y(내 버프 줄 가운데, 게임 화면 %) · size(s/m/l) · mine · theirs · debuffs · forever.
 """
 import ctypes
 import logging
@@ -28,11 +28,12 @@ from .queue_overlay import _game_rect, to_logical
 
 log = logging.getLogger("mabi")
 
-DEFAULTS = {"on": True, "x": 50, "y": 68, "size": "m", "others": True, "debuffs": True, "forever": False}
+DEFAULTS = {"on": True, "x": 50, "y": 68, "size": "m", "mine": True, "theirs": True, "debuffs": True, "forever": False}
 CHOICES = {"size": ("s", "m", "l")}
 RANGES = {"x": (0, 100), "y": (0, 100)}
-FLAGS = ("on", "others", "debuffs", "forever")
-ICON = {"s": 36, "m": 46, "l": 58}   # 핵심 아이콘 한 변 (논리 픽셀). 작은 줄은 0.62배
+FLAGS = ("on", "mine", "theirs", "debuffs", "forever")
+ICON = {"s": 36, "m": 46, "l": 58}   # 내 버프 아이콘 한 변 (논리 픽셀). 남의 것은 THEIRS 배, 해로움은 SMALL 배
+THEIRS = 0.8
 SMALL = 0.62
 GAP = 0.14
 ENDING = 3.0                          # 이 초 아래면 테두리를 깜빡인다
@@ -55,35 +56,38 @@ def clean(v) -> dict:
 
 
 def rows(buffs, table, me, now: float, cfg: dict) -> dict[str, list[dict]]:
-    """그릴 것 {core, others, debuffs}: 항목 {buff, name, icon, left, dur, stack, theirs}. 이름이 같으면 하나로 —
-    남은 시간이 가장 긴 것, 중첩은 큰 쪽 (같은 버프가 여러 개체·여러 id 로 붙는다: 신념의 등불 영구 8개, 기세·벽력타 id 둘).
-    영구인 그 밖 버프는 중첩이 쌓이는 것만 (침식 110중첩) — 설정 forever 면 다."""
-    best: dict[str, dict] = {}
+    """그릴 것 {mine, theirs, debuffs}: 항목 {buff, name, icon, skill, left, dur, stack, theirs}.
+      mine    내가 건 이로운 버프 (스킬·룬 효과 — 건 쪽 칸이 나)
+      theirs  남이 건 이로운 버프 (파티원 스킬 등 — 사용자 2026-12-24: 내 것과 칸을 나눠 달라)
+      debuffs 해로운 것 (누가 걸었든)
+    같은 칸에서 이름이 같으면 하나로 — 남은 시간이 가장 긴 것, 중첩은 큰 쪽 (같은 버프가 여러 개체·여러 id 로 붙는다:
+    신념의 등불 영구 8개, 기세·벽력타 id 둘). 스킬 아이콘이 없는 영구 버프는 중첩이 쌓이는 것만 (침식 110중첩) — forever 면 다."""
+    best: dict[tuple, dict] = {}
     for b in buffs:
         e = table.get(b.buff) if table else {}
         if not e.get("name") or e.get("hidden"):
             continue
         left = b.left(now)
-        it = {"buff": b.buff, "name": e["name"], "left": left, "dur": b.dur, "stack": b.stack,
-              "theirs": b.caster is not None and b.caster != me, "kind": e.get("kind"),
-              "icon": e.get("skill_icon") or e.get("icon"), "skill": bool(e.get("skill_icon")), "order": b.order}
-        old = best.get(it["name"])
+        theirs = b.caster is not None and b.caster != me
+        it = {"buff": b.buff, "name": e["name"], "left": left, "dur": b.dur, "stack": b.stack, "theirs": theirs,
+              "kind": e.get("kind"), "icon": e.get("skill_icon") or e.get("icon"), "skill": bool(e.get("skill_icon")),
+              "order": b.order}
+        if not it["skill"] and left is None and b.stack <= 1 and not cfg.get("forever"):
+            continue
+        row = "debuffs" if it["kind"] == "Debuff" else "theirs" if theirs else "mine"
+        k = (row, it["name"])
+        old = best.get(k)
         if old is None:
-            best[it["name"]] = it
+            best[k] = it
             continue
         old["stack"] = max(old["stack"], it["stack"])
         if (left if left is not None else math.inf) > (old["left"] if old["left"] is not None else math.inf):
             it["stack"], it["order"] = old["stack"], min(old["order"], it["order"])
-            best[it["name"]] = it
-    out = {"core": [], "others": [], "debuffs": []}
-    for it in sorted(best.values(), key=lambda x: x["order"]):
-        if it["kind"] == "Debuff":
-            if cfg.get("debuffs", True):
-                out["debuffs"].append(it)
-        elif it["skill"]:
-            out["core"].append(it)
-        elif cfg.get("others", True) and (it["left"] is not None or it["stack"] > 1 or cfg.get("forever")):
-            out["others"].append(it)
+            best[k] = it
+    out = {"mine": [], "theirs": [], "debuffs": []}
+    for (row, _), it in sorted(best.items(), key=lambda x: (not x[1]["skill"], x[1]["order"])):  # 스킬 버프가 앞
+        if cfg.get(row, True):
+            out[row].append(it)
     return out
 
 
@@ -117,21 +121,19 @@ class BuffWindow(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
         big = self.size_px
-        small = big * SMALL
         y = 0.0
         blink = int(time.monotonic() * 4) % 2 == 0
-        for key, s, label in (("core", big, False), ("others", small, True), ("debuffs", small, True)):
+        for key, s in (("mine", big), ("theirs", big * THEIRS), ("debuffs", big * SMALL)):
             items = self.data.get(key) or []
             if not items:
                 continue
-            cell = s * (1.9 if label else 1.0)   # 작은 줄은 이름이 들어갈 자리
             gap = s * GAP
-            total = len(items) * cell + (len(items) - 1) * gap
-            x = (self.width() - total) / 2
-            for it in items:
-                self._cell(p, QRectF(x + (cell - s) / 2, y, s, s), it, key == "debuffs", blink, label, cell)
+            widths = [max(s, 74.0) if not it["skill"] else s for it in items]   # 이름이 붙는 칸은 넓게
+            x = (self.width() - sum(widths) - gap * (len(items) - 1)) / 2
+            for it, cell in zip(items, widths):
+                self._cell(p, QRectF(x + (cell - s) / 2, y, s, s), it, key == "debuffs", blink, not it["skill"], cell)
                 x += cell + gap
-            y += s + (s * 0.55 if label else s * 0.12) + gap
+            y += s + (17 if any(not it["skill"] for it in items) else s * 0.12) + gap
         p.end()
 
     def _cell(self, p: QPainter, r: QRectF, it: dict, bad: bool, blink: bool, label: bool, cell: float) -> None:
@@ -170,14 +172,14 @@ class BuffWindow(QWidget):
         if it["stack"] > 1:
             self._outlined(p, str(it["stack"]), r.adjusted(0, 0, -s * 0.05, -s * 0.02), self._font(s * 0.3),
                            GOLD, Qt.AlignRight | Qt.AlignBottom)
-        if it["theirs"]:
+        if it["theirs"] and bad:  # 해로움 줄은 누가 걸었는지 점으로 (남의 것 줄은 줄이 따로라 필요 없다)
             p.setPen(Qt.NoPen)
             p.setBrush(CYAN)
             p.drawEllipse(QPointF(r.x() + s * 0.14, r.y() + s * 0.14), s * 0.08, s * 0.08)
         if label:
-            f = self._font(max(10.0, s * 0.36))
+            f = self._font(min(13.0, max(10.0, s * 0.3)))
             name = QFontMetricsF(f).elidedText(it["name"], Qt.ElideRight, cell)
-            lr = QRectF(r.center().x() - cell / 2, r.bottom() + 1, cell, s * 0.55)
+            lr = QRectF(r.center().x() - cell / 2, r.bottom() + 1, cell, 16)
             self._outlined(p, name, lr, f, RED.lighter(130) if bad else QColor(235, 238, 245), Qt.AlignHCenter | Qt.AlignTop)
 
     @staticmethod
@@ -287,7 +289,7 @@ class BuffOverlay(QObject):
         _, lx, ly, r = to_logical(rect)
         lw, lh = rect[2] / r, rect[3] / r
         w.size_px = ICON[self.cfg["size"]]
-        h = w.size_px * (1 + 2 * SMALL * 1.7) + w.size_px
+        h = w.size_px * (1.2 + THEIRS * 1.7 + SMALL * 1.7) + w.size_px
         cx, cy = lx + lw * self.cfg["x"] / 100, ly + lh * self.cfg["y"] / 100
         w.setGeometry(round(cx - lw / 2), round(cy - w.size_px / 2), round(lw), round(h))
         if not w.isVisible():
