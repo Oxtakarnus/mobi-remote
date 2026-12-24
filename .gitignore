@@ -28,6 +28,10 @@ dist/
 *.spec
 /portraits/
 /characters.json
+# 버프 오버레이 (데이터 폴더): 게임 시트로 만든 버프 표·꺼낸 게임 아이콘·캐릭터별 고르기
+/buffs.json
+/buff_icons/
+/buff_prefs.json
 
 # 개인 설정 (개발 PC 의 실제 값). 기본값과 다른 값만 담긴다 (mabi/userconfig.py)
 /config.toml
