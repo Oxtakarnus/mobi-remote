@@ -13,7 +13,7 @@ import logging
 import threading
 
 from mabi import profile as prof
-from mabi.buffs.table import FOOD_ICON
+from mabi.buffs.table import FOOD_ICON, HIDDEN
 
 log = logging.getLogger("mabi")
 
@@ -54,6 +54,8 @@ class BuffApi:
         items, pending = [], False
         for name, e in bov.prefs.seen(slot).items():
             if not food and e.get("icon") == FOOD_ICON:   # 음식을 끈 동안은 고를 것도 없다
+                continue
+            if any(h in name for h in HIDDEN):   # 숨김 이름을 늘리기 전에 본 것 (표시안됨 등)
                 continue
             url = self._buff_icon(bov, e.get("icon"))
             pending |= url is None and bool(e.get("icon"))
