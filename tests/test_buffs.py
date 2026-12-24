@@ -1,0 +1,90 @@
+"""버프 추적·오버레이 줄 나누기 (mabi/buffs, gui_app/buff_overlay — 2026-12-24)."""
+import unittest
+from unittest import mock
+
+from mabi.buffs import icons, tracker
+
+ME, OTHER, MOB = 0xff_cb87, 0xff_cb58, 0xff_16d5
+
+
+def add(t, inst, buff, dur=10.0, stack=1, caster=ME, actor=ME, key="buff.add", me=ME):
+    t.feed(key, {"actor": actor, "inst": inst, "buff": buff, "dur": dur, "stack": stack, "caster": caster}, me)
+
+
+class TrackerTest(unittest.TestCase):
+    def test_add_refresh_expire(self):
+        t = tracker.BuffTracker()
+        add(t, 1, 100)
+        add(t, 2, 200, dur=-9.46e10)
+        add(t, 1, 100, stack=3, key="buff.refresh")
+        add(t, 9, 300, actor=MOB)                       # 남의 버프는 안 본다
+        s = t.snapshot()
+        self.assertEqual([(b.buff, b.stack, b.dur) for b in s], [(100, 3, 10.0), (200, 1, None)])
+        t.feed("buff.expire", {"actor": ME, "inst": 1}, ME)
+        self.assertEqual([b.buff for b in t.snapshot()], [200])
+
+    def test_new_map_resets(self):
+        t = tracker.BuffTracker()
+        add(t, 1, 100)
+        add(t, 5, 100, actor=OTHER, me=OTHER)          # 맵을 옮겨 내 번호가 바뀜
+        self.assertEqual([b.inst for b in t.snapshot()], [5])
+
+    def test_stale_dropped(self):
+        t = tracker.BuffTracker()
+        add(t, 1, 100, dur=2.0)
+        b = t.live[1]
+        self.assertEqual(len(t.snapshot(b.at + 2 + tracker.STALE + 0.1)), 0)  # 끝남을 놓쳐도 사라진다
+
+    def test_refresh_before_add_shows(self):
+        t = tracker.BuffTracker()
+        add(t, 7, 100, key="buff.refresh")              # 감시를 켜기 전에 붙은 버프
+        self.assertEqual(len(t.snapshot()), 1)
+
+
+class IconPathTest(unittest.TestCase):
+    def test_candidates(self):
+        c = icons.candidates("Icons/CommonIcon/Skill_Icon_Battle/Monk_Avatar.asset")
+        self.assertEqual(c[0], "Assets/PatchableAssets/Icons/CommonIcon/Skill_Icon_Battle/Monk_Avatar_Textures/Monk_Avatar_128.png")
+        self.assertEqual(icons.candidates("UI/Sprites/BuffIcon/Buff_Damage.png"),
+                         ["Assets/PatchableAssets/UI/Sprites/BuffIcon/Buff_Damage.png"])
+
+
+class RowsTest(unittest.TestCase):
+    def test_split(self):
+        from gui_app import buff_overlay as B
+        table = mock.Mock()
+        info = {1: {"name": "화신", "kind": "Buff", "skill_icon": "s/a.asset"},
+                2: {"name": "작열", "kind": "Buff", "icon": "b.png"},
+                3: {"name": "오염", "kind": "Debuff", "icon": "c.png"},
+                4: {"name": "지휘관(비표시)", "kind": "Buff", "hidden": True},
+                5: {"name": "깨달음", "kind": "Buff", "icon": "d.png"},       # 영구·중첩 없음 → 안 보임
+                6: {"name": "침식", "kind": "Buff", "icon": "e.png"},         # 영구지만 중첩이 쌓임
+                7: {"name": "화신", "kind": "Buff", "skill_icon": "s/a.asset"}}  # 같은 이름 다른 id → 하나로
+        table.get.side_effect = lambda b: info.get(b, {})
+        t = tracker.BuffTracker()
+        add(t, 1, 1, dur=15, caster=OTHER)
+        add(t, 2, 2)
+        add(t, 3, 3)
+        add(t, 4, 4)
+        add(t, 5, 5, dur=-9.46e10)
+        add(t, 6, 6, dur=-9.46e10, stack=40)
+        add(t, 7, 7, dur=5, stack=2)
+        r = B.rows(t.snapshot(), table, ME, t.live[1].at, B.clean({}))
+        self.assertEqual([i["name"] for i in r["core"]], ["화신"])
+        self.assertEqual(r["core"][0]["stack"], 2)
+        self.assertTrue(r["core"][0]["theirs"])                  # 남은 시간이 긴 쪽(파티원 것)
+        self.assertEqual([i["name"] for i in r["others"]], ["작열", "침식"])
+        self.assertEqual([i["name"] for i in r["debuffs"]], ["오염"])
+        r = B.rows(t.snapshot(), table, ME, t.live[1].at, B.clean({"forever": True, "debuffs": False}))
+        self.assertIn("깨달음", [i["name"] for i in r["others"]])
+        self.assertEqual(r["debuffs"], [])
+
+    def test_clean_and_seconds(self):
+        from gui_app import buff_overlay as B
+        self.assertEqual(B.clean({"x": 300, "size": "xl", "on": False})["x"], 100)
+        self.assertEqual(B.clean({"size": "xl"})["size"], "m")
+        self.assertEqual([B.seconds(v) for v in (None, 3.24, 12.9, 125)], ["", "3.2", "12", "2분"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -215,6 +215,37 @@ class Sheets:
             raise SheetError(f"시트 {name} 가 없습니다") from None
 
 
+def text_starts(text: bytes) -> set[int]:
+    """sheettext 안 문자열 시작점 전부. 문자열은 LZ 조각들이 0 으로 끝나며 이어진다 (gamefiles._lzs 와 같은 꼴).
+    필드 이름표가 없는 행에서 문자열 칸을 찾을 때 이 시작점을 정확히 가리키는 값만 인정하면 엉뚱한 해석이 걸러진다
+    (research/combat 스킬·버프 이름표 — 2026-12-08·12-24)."""
+    starts, pos, n = set(), 0, len(text)
+    while pos < n:
+        starts.add(pos)
+        b = text[pos]
+        while b:
+            pos += 1
+            nxt = pos + b if b < 0x80 else pos + 1
+            b = text[nxt]
+            pos = nxt
+        pos += 1
+    return starts
+
+
+def string_fields(row: bytes, starts: set[int], text: bytes) -> list[tuple[int, str]]:
+    """행 바이트에서 문자열 칸으로 보이는 (자리, 값) 목록. 모든 자리를 varint 로 읽어 문자열 시작점과 맞는 것만."""
+    out = []
+    for o in range(len(row)):
+        r = Reader(row, o)
+        try:
+            v = r.vu()
+        except IndexError:
+            continue
+        if v in starts:
+            out.append((o, Reader(row, o, text).s()))
+    return out
+
+
 def stamp(game_dir) -> list[int]:
     """시트가 든 ResourcesPackage 목차의 크기·시각 — 이 값이 그대로면 시트도 그대로다."""
     return gf.stamp_of(gf.index_of(Path(game_dir)))

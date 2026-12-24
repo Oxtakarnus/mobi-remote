@@ -42,6 +42,8 @@ from .queue_api import QueueApi
 from .dye_service import DyeService, clean_view
 from .dye_tab import exclude_from_capture
 from .legacy_shapes import Shapes
+from .buff_overlay import BuffOverlay
+from .buff_overlay import clean as clean_buff_overlay
 from .queue_overlay import OverlayService
 from .queue_overlay import clean as clean_overlay
 
@@ -140,6 +142,7 @@ class Api(DailyApi, CharsApi, QueueApi):
         self._dress = None  # 드레스룸 프로세스를 띄우는 것 (dress_open 에서 처음 만든다)
         self.dyes: DyeService | None = None  # QObject 라 화면 스레드에서 만든다 (attach)
         self.qov: OverlayService | None = None  # 작업 큐 오버레이 — 이것도 attach 에서
+        self.bov: BuffOverlay | None = None     # 버프 오버레이 — 이것도 attach 에서
         self._nudge_err: str | None = None
         self.nudge = CursorNudge(on_error=self._on_nudge_error)
 
@@ -149,13 +152,15 @@ class Api(DailyApi, CharsApi, QueueApi):
         self.win = win
         self._gui = _GuiCall()
         from mabi.runner import load_config
-        title = load_config(self.paths)["game"]["window_title"]
+        game = load_config(self.paths)["game"]
+        title = game["window_title"]
         self.dyes = DyeService(self.dye, self._emit, title, self.gamut, fit_key=self._fit_key_name)
         self.dyes.win = win
         self.dyes.on_active = self._dye_active
         self.dyes.set_view(self.settings.get("dyeView"))
         self.qov = OverlayService(title, self.settings.get("overlay"),
                                   self.queue.snapshot())
+        self.bov = BuffOverlay(title, self.settings.get("buffOverlay"), self.paths, watch=bool(game.get("packet_watch", True)))
 
     def initial(self) -> dict:
         """첫 페인트 전에 페이지에 심을 값 (window.__MM_INIT__). 테마가 늦게 오면 화면이 번쩍인다."""
@@ -176,6 +181,8 @@ class Api(DailyApi, CharsApi, QueueApi):
             self._dress.close()
         if self.qov:
             self.qov.close()
+        if self.bov:
+            self.bov.close()
         if self._daily_runner:
             self._daily_runner.stop()
         self._bot_stop("scan")
@@ -240,6 +247,17 @@ class Api(DailyApi, CharsApi, QueueApi):
         self._save_settings({"overlay": cfg})
         if self.qov:
             self.qov.configure(cfg)
+        return cfg
+
+    def cfg_buff_overlay(self, v=None):
+        """버프 오버레이 설정. v 가 없으면 지금 값만 (정해진 키·범위만 남겨 저장한다)."""
+        if v is None:
+            return clean_buff_overlay(self.cfg_get().get("buffOverlay"))
+        cfg = clean_buff_overlay({**clean_buff_overlay(self.cfg_get().get("buffOverlay")),
+                                  **(v if isinstance(v, dict) else {})})
+        self._save_settings({"buffOverlay": cfg})
+        if self.bov:
+            self.bov.configure(cfg)
         return cfg
 
     def cfg_sort(self, tab, key):

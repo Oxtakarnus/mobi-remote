@@ -1,0 +1,99 @@
+"""게임 시트 → 버프 표 {버프 id: {name, kind, icon, skill_icon, hidden}} (데이터 폴더 buffs.json, 게임 목차가 바뀌면 다시).
+
+Buff 시트 (2026-12-24 실측, 필드 이름은 데이터에 없다 — research/combat/README.md '버프'):
+  preload = 행마다 FI 버프 id (패킷 buff.* 의 buff 칸). 첫 한국어 S = 이름. 'Buff'/'Debuff' 글자. 아이콘 'UI/Sprites/BuffIcon/…png'.
+  행 안 자리가 행마다 달라 gamesheet.string_fields 로 문자열 칸을 찾는다.
+스킬 ↔ 버프: 버프 id 가 스킬 id 와 같으면 그 스킬 (화신·치유), 아니면 같은 이름의 전투 스킬. 그 스킬 아이콘
+'Icons/CommonIcon/Skill_Icon_Battle/…asset' 을 skill_icon 으로. 진언 등 이름이 다른 것은 LINK 표로 잇는다.
+hidden: 이름에 '비표시'·'표시X'·'비표기' — 게임도 안 보여 주는 내부 버프로 본다 (가정).
+"""
+from __future__ import annotations
+
+import collections
+import logging
+import re
+from pathlib import Path
+
+from .. import gamesheet as G
+
+log = logging.getLogger("mabi")
+
+FORMAT = 1
+HANGUL = re.compile("[가-힣]")
+SKILL_NAME = re.compile(r"[가-힣0-9A-Za-z :·'\-!?+()~.,%/]{1,30}")
+KINDS = ("Buff", "Debuff")
+BUFF_ICON = "UI/Sprites/BuffIcon/"
+SKILL_ICON = "Icons/CommonIcon/Skill_Icon_Battle/"
+HIDDEN = ("비표시", "표시X", "비표기")
+# 이름이 스킬과 다른 버프 → 스킬 이름 (직업마다 실측해 가며 늘린다)
+LINK: dict[str, str] = {}
+
+
+def _noise(rows: list[list[tuple[int, str]]]) -> set[str]:
+    """여러 행에 똑같이 걸리는 긴 글자는 우연히 맞은 자리다 (실측: 버섯 설명이 행마다) — 행 1/4 넘게 나오는 값."""
+    freq = collections.Counter(v for f in rows for v in {v for _, v in f})
+    return {v for v, n in freq.items() if n > len(rows) // 4 and v not in KINDS and v not in ("", "None")}
+
+
+def _skills(sh: G.Sheets, starts: set[int]) -> tuple[dict[int, str], dict[str, str]]:
+    """(스킬 id → 아이콘, 스킬 이름 → 아이콘). 이름은 아이콘 칸 바로 앞쪽 한국어 (research/combat/tools/skills.py)."""
+    s = sh.sheet("Skill")
+    pre = s.preload()
+    ids = [pre.fi() for _ in range(s.count)]
+    by_id: dict[int, str] = {}
+    by_name: dict[str, list[str]] = collections.defaultdict(list)
+    for i, sid in enumerate(ids):
+        row = s.row(i)
+        f = G.string_fields(row, starts, sh.text)
+        at = next((o for o, v in f if v.startswith(SKILL_ICON)), None)
+        if at is None:
+            continue
+        icon = next(v for o, v in f if o == at)
+        by_id[sid] = icon
+        names = [v for o, v in f if 100 < o < at and SKILL_NAME.fullmatch(v) and HANGUL.search(v)]
+        if names:
+            by_name[names[-1]].append(icon)
+    # 같은 이름에 룬 변형 아이콘이 여럿이면 기본 것(경로가 가장 짧은 것)
+    return by_id, {n: min(v, key=len) for n, v in by_name.items()}
+
+
+def build(sh: G.Sheets) -> dict[str, dict]:
+    text = sh.text
+    starts = G.text_starts(text)
+    skill_by_id, skill_by_name = _skills(sh, starts)
+    s = sh.sheet("Buff")
+    pre = s.preload()
+    ids = [pre.fi() for _ in range(s.count)]
+    rows = [G.string_fields(s.row(i), starts, text) for i in range(s.count)]
+    noise = _noise(rows)
+    out: dict[str, dict] = {}
+    for bid, f in zip(ids, rows):
+        vals = [v for _, v in f if v not in noise]
+        ko = [v for v in vals if HANGUL.search(v)]
+        name = ko[0] if ko else None
+        e = {"name": name, "kind": next((v for v in vals if v in KINDS), None),
+             "icon": next((v for v in vals if v.startswith(BUFF_ICON)), None)}
+        base = name.split("(")[0].strip() if name else None
+        skill = skill_by_id.get(bid) or (skill_by_name.get(LINK.get(base, base)) if base else None)
+        if skill:
+            e["skill_icon"] = skill
+        if name and any(h in name for h in HIDDEN):
+            e["hidden"] = True
+        out[str(bid)] = e
+    return out
+
+
+class Table:
+    def __init__(self, data: dict[str, dict]):
+        self.data = data
+
+    def get(self, buff: int) -> dict:
+        return self.data.get(str(buff)) or {}
+
+
+def load(cache_dir: Path, game_dir) -> Table | None:
+    """캐시에 있으면 그것, 없거나 게임이 바뀌었으면 시트에서 만든다 (처음 한 번은 10초 남짓)."""
+    v, made = G.cached(Path(cache_dir) / "buffs.json", FORMAT, game_dir, build, what="버프 표")
+    if made:
+        log.info("버프 표를 게임 시트에서 새로 만듦 (%d개)", len(v))
+    return Table(v) if v else None

@@ -9,6 +9,7 @@ from collections import deque
 from pathlib import Path
 
 from .. import packet_diag
+from ..buffs.tracker import BuffTracker
 from ..spear import SpearState
 from .appearing import appearing_is_mine, appearing_name
 from .look import MyLook
@@ -74,6 +75,7 @@ class PacketMonitor(LinkWatch, CliSync, Events):
         self.diag = None
         self.spear = SpearState()  # 흩어진 물길 투창 패턴 (그 맵에서만 쌓는다)
         self.look = MyLook()       # 마지막으로 본 내 캐릭터 외형 (드레스룸이 가져간다)
+        self.buffs = BuffTracker()  # 내 캐릭터에 걸린 버프 (버프 오버레이가 가져간다)
         self.days = DayLog()       # 게임 날짜별 받은 이벤트 (logs\packets) — '오늘 이 신호가 있었나' (켤 때 연다)
 
     # 봇이 쓰는 것 ──────────────────────────────────
@@ -307,6 +309,11 @@ class PacketMonitor(LinkWatch, CliSync, Events):
                 self.diag.record("decompress", ev.key, body, error=str(e))
                 return
         _, vals = self.table.decode(proto, body)
+        if ev.key.startswith("buff."):
+            self.buffs.feed(ev.key, vals, self.state.me)
+            if ev.key == "buff.add" and self.spear.active:
+                self._spear("spear.buff", vals)  # 투창 패턴은 버프 붙음을 이 이름으로 받는다 (spear.SpearState)
+            return  # 상태(Events)로는 안 간다 — 1초에 수십 개 온다
         if ev.key.startswith("spear."):
             if self.spear.active:
                 self._spear(ev.key, vals)
