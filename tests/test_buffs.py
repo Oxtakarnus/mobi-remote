@@ -79,8 +79,8 @@ class RowsTest(unittest.TestCase):
         self.assertIn("깨달음", [i["name"] for i in r["mine"]])
         self.assertEqual((r["debuffs"], r["theirs"]), ([], []))
 
-    def test_field_time(self):
-        """장판형: 건 사람 12초짜리 + 안에 선 사람 영구 → 영구 칸에도 장판 남은 시간 (신념의 요새, caps/fortress-1224)."""
+    def test_field_split(self):
+        """장판형은 두 칸: 장판 안(영구, 숫자 없음) + 장판 유지 시간 (신념의 요새, caps/fortress-1224 — 사용자 2026-12-24)."""
         from gui_app import buff_overlay as B
         table = mock.Mock()
         info = {10: {"name": "신념의 요새", "kind": "Buff", "skill_icon": "s/f.asset"},
@@ -90,15 +90,24 @@ class RowsTest(unittest.TestCase):
         t = tracker.BuffTracker()
         add(t, 1, 11, dur=-9.46e10, caster=OTHER)                     # 파티원 장판 안 — 내겐 영구만
         add(t, 50, 10, dur=12.0, caster=OTHER, actor=OTHER)           # 건 사람 본인의 12초짜리
-        add(t, 51, 12, dur=2.0, caster=OTHER, actor=OTHER)            # 등불 2초 맥박은 장판 시간으로 안 씀
+        add(t, 51, 12, dur=2.0, caster=OTHER, actor=OTHER)            # 등불 2초 맥박은 유지 시간으로 안 씀
         add(t, 2, 12, dur=-9.46e10, caster=OTHER)
-        now = t.live[1].at
-        r = B.rows(t.snapshot(now), table, ME, now, B.clean({}), t.caster_timers(now))
-        got = {i["name"]: (i["left"], i["dur"]) for i in r["theirs"]}
-        self.assertAlmostEqual(got["신념의 요새"][0], 12.0, places=1)
-        self.assertEqual(got["신념의 등불"], (None, None))
+        now, ids = t.live[1].at, set()
+        r = B.rows(t.snapshot(now), table, ME, now, B.clean({}), t.caster_timers(now), ids)
+        got = [(i["name"], i["type"], None if i["left"] is None else round(i["left"])) for i in r["theirs"]]
+        self.assertEqual(got, [("신념의 요새", "in", None), ("신념의 요새", "time", 12), ("신념의 등불", None, None)])
+        self.assertEqual(ids, {10})
         add(t, 50, 10, key="buff.expire", actor=OTHER)
         self.assertEqual(t.caster_timers(now), [t.timers[(OTHER, 51)]])
+        # 내가 건 장판에서 내가 나가면: 영구는 끝나고 12초짜리만 — 유지 시간 칸으로 남는다
+        t = tracker.BuffTracker()
+        add(t, 60, 10, dur=12.0)
+        add(t, 61, 11, dur=-9.46e10)
+        r = B.rows(t.snapshot(now), table, ME, t.live[60].at, B.clean({}), (), ids)
+        self.assertEqual([i["type"] for i in r["mine"]], ["time", "in"])
+        add(t, 61, 11, key="buff.expire")
+        r = B.rows(t.snapshot(now), table, ME, t.live[60].at, B.clean({}), (), ids)
+        self.assertEqual([(i["type"], round(i["left"])) for i in r["mine"]], [("time", 12)])
 
     def test_clean_and_seconds(self):
         from gui_app import buff_overlay as B

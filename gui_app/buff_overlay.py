@@ -40,6 +40,8 @@ GAP = 0.14
 ENDING = 3.0                          # 이 초 아래면 테두리를 깜빡인다
 FIELD_MIN = 5.0                       # 장판 유지 시간으로 빌려 올 건 사람 버프의 최소 지속 (신념의 등불 2초 맥박은 빼려고)
 RED, GOLD, CYAN = QColor(230, 70, 70), QColor(255, 196, 70), QColor(90, 210, 255)
+FIELD_IN, FIELD_TIME = QColor(110, 220, 120), QColor(185, 135, 255)   # 장판 안(효과 받는 중) · 장판 유지 시간
+FIELD_TIME_IDS = frozenset({513696161})   # 확인한 장판 유지 시간 버프 (신념의 요새 건 사람 12초, caps/fortress-1224)
 
 
 def clean(v) -> dict:
@@ -57,58 +59,74 @@ def clean(v) -> dict:
     return out
 
 
-def field_timers(buffs, timers, table, me, now: float) -> dict[tuple, tuple[float, float]]:
-    """{(건 사람, 이름): (남은 시간, 지속)} — 장판형 영구 버프에 붙일 장판 남은 시간 (사용자 2026-12-24: 장판이 곧 꺼지는 걸
-    보고 빠질 때를 잰다). 건 사람이 자기에게 건 같은 이름의 시간 있는 버프(FIELD_MIN 초 이상)에서 가져온다.
-    내가 건 것은 buffs(내 것)에, 남이 건 것은 timers 에 있다."""
-    out: dict[tuple, tuple[float, float]] = {}
+def field_timers(buffs, timers, table, me, now: float) -> dict[tuple, tuple[float, float, int]]:
+    """{(건 사람, 이름): (남은 시간, 지속, 버프 id)} — 장판 유지 시간. 건 사람이 자기에게 건 같은 이름의 시간 있는 버프
+    (FIELD_MIN 초 이상). 내가 건 것은 buffs(내 것)에, 남이 건 것은 timers 에 있다."""
+    out: dict[tuple, tuple[float, float, int]] = {}
     for b in [b for b in buffs if b.caster == me] + list(timers or ()):
         name = (table.get(b.buff) or {}).get("name") if table else None
         if not name or b.dur is None or b.dur < FIELD_MIN:
             continue
         k, left = (b.caster, name), b.left(now)
         if k not in out or left > out[k][0]:
-            out[k] = (left, b.dur)
+            out[k] = (left, b.dur, b.buff)
     return out
 
 
-def rows(buffs, table, me, now: float, cfg: dict, timers=()) -> dict[str, list[dict]]:
-    """그릴 것 {mine, theirs, debuffs}: 항목 {buff, name, icon, skill, left, dur, stack, theirs}.
+def rows(buffs, table, me, now: float, cfg: dict, timers=(), field_ids: set | None = None) -> dict[str, list[dict]]:
+    """그릴 것 {mine, theirs, debuffs}: 항목 {buff, name, icon, skill, left, dur, stack, theirs, type}.
       mine    내가 건 이로운 버프 (스킬·룬 효과 — 건 쪽 칸이 나)
       theirs  남이 건 이로운 버프 (파티원 스킬 등 — 사용자 2026-12-24: 내 것과 칸을 나눠 달라)
       debuffs 해로운 것 (누가 걸었든)
-    같은 칸에서 이름이 같으면 하나로 — 남은 시간이 가장 긴 것, 중첩은 큰 쪽 (같은 버프가 여러 개체·여러 id 로 붙는다:
-    신념의 등불 영구 8개, 기세·벽력타 id 둘). 스킬 아이콘이 없는 영구 버프는 중첩이 쌓이는 것만 (침식 110중첩) — forever 면 다."""
-    best: dict[tuple, dict] = {}
+    장판형은 두 칸으로 (사용자 2026-12-24, 테두리 색으로 구분): type "in" = 장판 안에 있어 효과를 받는 중(영구 버프, 숫자 없음,
+    나가면 사라짐) · "time" = 장판 유지 시간(건 사람의 시간 버프 — 곧 꺼지면 빠질 때를 잰다). 남이 건 장판은 내가 안에
+    있을 때만 유지 시간 칸을 만든다. 유지 시간 버프 id 는 field_ids 에 모은다 (장판 밖에서도 알아보게).
+    같은 칸·같은 type 에서 이름이 같으면 하나로 — 남은 시간이 가장 긴 것, 중첩은 큰 쪽 (같은 버프가 여러 개체·여러 id 로
+    붙는다: 신념의 등불 영구 8개, 기세·벽력타 id 둘). 스킬 아이콘이 없는 영구 버프는 중첩이 쌓이는 것만 (침식 110중첩) —
+    forever 면 다."""
+    field_ids = set(FIELD_TIME_IDS) if field_ids is None else field_ids
     fields = field_timers(buffs, timers, table, me, now)
+    items: list[dict] = []
     for b in buffs:
         e = table.get(b.buff) if table else {}
         if not e.get("name") or e.get("hidden"):
             continue
-        left, dur = b.left(now), b.dur
-        if left is None and (b.caster, e["name"]) in fields:  # 장판 안 영구 버프 — 장판 남은 시간으로 (신념의 요새)
-            left, dur = fields[(b.caster, e["name"])]
-        theirs = b.caster is not None and b.caster != me
-        it = {"buff": b.buff, "name": e["name"], "left": left, "dur": dur, "stack": b.stack, "theirs": theirs,
-              "kind": e.get("kind"), "icon": e.get("skill_icon") or e.get("icon"), "skill": bool(e.get("skill_icon")),
-              "order": b.order}
-        if not it["skill"] and left is None and b.stack <= 1 and not cfg.get("forever"):
+        left, f, typ = b.left(now), fields.get((b.caster, e["name"])), None
+        if left is None and f:
+            typ = "in"
+            field_ids.add(f[2])
+            if b.caster != me:
+                items.append(_item(table.get(f[2]) or e, f[2], f[0], f[1], 1, b.caster, me, b.order, "time"))
+        elif left is not None and b.buff in field_ids:
+            typ = "time"
+        it = _item(e, b.buff, left, b.dur, b.stack, b.caster, me, b.order, typ)
+        if not it["skill"] and left is None and b.stack <= 1 and not typ and not cfg.get("forever"):
             continue
-        row = "debuffs" if it["kind"] == "Debuff" else "theirs" if theirs else "mine"
-        k = (row, it["name"])
+        items.append(it)
+    best: dict[tuple, dict] = {}
+    for it in items:
+        row = "debuffs" if it["kind"] == "Debuff" else "theirs" if it["theirs"] else "mine"
+        k = (row, it["name"], it["type"])
         old = best.get(k)
         if old is None:
             best[k] = it
             continue
         old["stack"] = max(old["stack"], it["stack"])
+        left = it["left"]
         if (left if left is not None else math.inf) > (old["left"] if old["left"] is not None else math.inf):
             it["stack"], it["order"] = old["stack"], min(old["order"], it["order"])
             best[k] = it
     out = {"mine": [], "theirs": [], "debuffs": []}
-    for (row, _), it in sorted(best.items(), key=lambda x: (not x[1]["skill"], x[1]["order"])):  # 스킬 버프가 앞
-        if cfg.get(row, True):
+    for (row, _, _), it in sorted(best.items(), key=lambda x: (not x[1]["skill"], x[1]["order"], x[1]["type"] or "")):
+        if cfg.get(row, True):   # 스킬 버프가 앞, 장판은 효과(in) 다음 유지 시간(time)
             out[row].append(it)
     return out
+
+
+def _item(e: dict, buff: int, left, dur, stack: int, caster, me, order: int, typ) -> dict:
+    return {"buff": buff, "name": e.get("name"), "left": left, "dur": dur, "stack": stack,
+            "theirs": caster is not None and caster != me, "kind": e.get("kind"),
+            "icon": e.get("skill_icon") or e.get("icon"), "skill": bool(e.get("skill_icon")), "order": order, "type": typ}
 
 
 def seconds(left: float | None) -> str:
@@ -182,8 +200,9 @@ class BuffWindow(QWidget):
                 p.fillPath(pie, QColor(0, 0, 0, 150))
         p.restore()
         ending = left is not None and left < ENDING
-        color = RED if bad else (GOLD if ending and blink else QColor(255, 255, 255, 70))
-        p.setPen(QPen(color, max(1.5, s * (0.07 if bad or ending else 0.03))))
+        field = {"in": FIELD_IN, "time": FIELD_TIME}.get(it.get("type"))
+        color = RED if bad else (GOLD if ending and blink else field or QColor(255, 255, 255, 70))
+        p.setPen(QPen(color, max(1.5, s * (0.07 if bad or ending else 0.06 if field else 0.03))))
         p.setBrush(Qt.NoBrush)  # 앞 칸의 점 붓이 테두리 안을 칠하지 않게
         p.drawRoundedRect(r, rad, rad)
         txt = seconds(left)
@@ -234,6 +253,7 @@ class BuffOverlay(QObject):
         self.watch = watch
         self.cfg = clean(cfg)
         self.paths = paths
+        self.field_ids: set[int] = set(FIELD_TIME_IDS)   # 장판 유지 시간 버프 id (보면서 늘어난다)
         self.win: BuffWindow | None = None
         self.table = None
         self.icons = None
@@ -297,7 +317,7 @@ class BuffOverlay(QObject):
             m = self._monitor()
             if self.table is not None and m is not None and m.status == "running":
                 now = time.monotonic()
-                data = rows(m.buffs.snapshot(now), self.table, m.buffs.me, now, self.cfg, m.buffs.caster_timers(now))
+                data = rows(m.buffs.snapshot(now), self.table, m.buffs.me, now, self.cfg, m.buffs.caster_timers(now), self.field_ids)
         rect = _game_rect(self.title) if any(data.values()) else None
         if not rect:
             if self.win and self.win.isVisible():
