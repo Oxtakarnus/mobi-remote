@@ -18,7 +18,7 @@ from .. import gamesheet as G
 
 log = logging.getLogger("mabi")
 
-FORMAT = 1
+FORMAT = 2
 HANGUL = re.compile("[가-힣]")
 SKILL_NAME = re.compile(r"[가-힣0-9A-Za-z :·'\-!?+()~.,%/]{1,30}")
 KINDS = ("Buff", "Debuff")
@@ -26,7 +26,12 @@ BUFF_ICON = "UI/Sprites/BuffIcon/"
 SKILL_ICON = "Icons/CommonIcon/Skill_Icon_Battle/"
 HIDDEN = ("비표시", "표시X", "비표기")
 # 이름이 스킬과 다른 버프 → 스킬 이름 (직업마다 실측해 가며 늘린다)
-LINK: dict[str, str] = {}
+LINK: dict[str, str] = {
+    "각성 종료": "밤의 축복",   # 밤의 축복(15초)이 끝나는 순간 붙는 10초짜리 (caps/fortress-1224)
+}
+# 이름만으로는 다른 스킬에 붙는 버프 id → 스킬 이름. 777034889 "각성" 은 밤의 축복과 설명 글자가 같다
+# (S2_Common_Slot02_Awakening) — 이름 "각성" 으로는 법사 각성 아이콘이 붙는다.
+LINK_ID: dict[int, str] = {777034889: "밤의 축복"}
 
 
 def _noise(rows: list[list[tuple[int, str]]]) -> set[str]:
@@ -74,7 +79,7 @@ def build(sh: G.Sheets) -> dict[str, dict]:
         e = {"name": name, "kind": next((v for v in vals if v in KINDS), None),
              "icon": next((v for v in vals if v.startswith(BUFF_ICON)), None)}
         base = name.split("(")[0].strip() if name else None
-        skill = skill_by_id.get(bid) or (skill_by_name.get(LINK.get(base, base)) if base else None)
+        skill = (skill_by_name.get(LINK_ID[bid]) if bid in LINK_ID else None) or skill_by_id.get(bid) or             (skill_by_name.get(LINK.get(base, base)) if base else None)
         if skill:
             e["skill_icon"] = skill
         if name and any(h in name for h in HIDDEN):

@@ -208,9 +208,12 @@ class BuffWindow(QWidget):
         txt = seconds(left)
         if txt:  # 남은 시간은 가운데 크게, 아이콘이 비치게 반투명
             self._outlined(p, txt, r, self._font(s * 0.42), QColor(255, 255, 255, 190), Qt.AlignCenter)
-        if it["stack"] > 1:  # 중첩은 오른쪽 위에 작게
-            self._outlined(p, str(it["stack"]), r.adjusted(0, s * 0.03, -s * 0.06, 0), self._font(max(9.0, s * 0.26)),
-                           GOLD, Qt.AlignRight | Qt.AlignTop)
+            if it["stack"] > 1:  # 시간도 있으면 중첩은 오른쪽 위에 작게
+                self._outlined(p, str(it["stack"]), r.adjusted(0, s * 0.03, -s * 0.06, 0), self._font(max(9.0, s * 0.26)),
+                               GOLD, Qt.AlignRight | Qt.AlignTop)
+        elif it["stack"] > 1:  # 시간 없이 중첩만 (침식) — 중첩을 가운데 크게 (사용자 2026-12-24)
+            self._outlined(p, str(it["stack"]), r, self._font(s * (0.42 if it["stack"] < 100 else 0.34)),
+                           QColor(GOLD.red(), GOLD.green(), GOLD.blue(), 210), Qt.AlignCenter)
         if it["theirs"] and bad:  # 해로움 줄은 누가 걸었는지 점으로 (남의 것 줄은 줄이 따로라 필요 없다)
             p.setPen(Qt.NoPen)
             p.setBrush(CYAN)
