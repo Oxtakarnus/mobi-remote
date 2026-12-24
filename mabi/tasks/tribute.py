@@ -89,12 +89,56 @@ def open_quest(bot: Bot, c: dict) -> None:
     raise RuntimeError(f"고난도 퀘스트의 '진행하기' 버튼을 찾지 못함 → {bot.snapshot('tribute_go').name}")
 
 
+def read_count(bot: Bot, hud: bool | None = None) -> dict:
+    """공물 개수를 CLI 와 화면(HUD) 숫자로 같이 읽는다 → {"cli", "hud", "raw", "count"}.
+    한쪽만 믿으면 틀렸을 때 까닭을 모른다 — 2026-12-20~24 한 캐릭터가 CLI 로는 2개인데 고난도 퀘스트가 안 떠 매일 실패,
+    사용자는 공물이 모자랐던 것으로 봄. 둘이 다르면 적은 쪽으로 판단한다 (퀘스트는 공물이 cost 개 이상일 때만 뜬다).
+    hud: 화면 숫자도 읽나 — 숫자 자리는 메인 화면 기준이라 None 이면 메인 화면일 때만."""
+    if hud is None:
+        hud = bot.at_main()
+    raw = bot.state.currency_entry(bot.counters["cli_names"]["tribute"]) if bot.state.available() else None
+    cli = int(raw.get("Amount", 0)) if raw else None
+    seen = bot.digits.read_stable(bot.screen.grab, bot.counters["tribute"]) if hud else None
+    known = [v for v in (cli, seen) if v is not None]
+    return {"cli": cli, "hud": seen, "raw": raw, "count": min(known) if known else None}
+
+
+def count_text(r: dict) -> str:
+    return f"CLI {'?' if r['cli'] is None else r['cli']} · 화면 {'?' if r['hud'] is None else r['hud']}"
+
+
+def quest_titles(bot: Bot) -> list[str]:
+    quests = bot.state.query("get_quests") if bot.state.available() else None
+    return [str(q.get("QuestTitle")) for q in quests or [] if isinstance(q, dict)]
+
+
+def no_quest(bot: Bot, c: dict, first: dict, waited: float) -> str:
+    """기다려도 고난도 퀘스트가 없을 때 — 다시 읽은 공물 개수, CLI 퀘스트 제목, 퀘스트 창 그림을 남긴다.
+    공물이 모자라면 실패가 아니라 '진행 없음' 이다 → 그 말을 돌려준다. 아니면 까닭을 담아 CannotProceed."""
+    bot.to_main()
+    now = read_count(bot)
+    bot.log.info(f"공물 다시 읽음: {count_text(now)} (처음 {count_text(first)}), CLI 재화 줄 {now['raw']}")
+    if now["count"] is not None and now["count"] < c["cost"]:
+        return f"공물 {now['count']}개 ({count_text(now)}, 처음엔 {first['count']}개로 읽힘), 진행 없음"
+    titles = quest_titles(bot)
+    shot = ""
+    try:
+        open_tab(bot, "main", timeout=10)
+        shot = bot.snapshot("tribute_noquest").name
+    except Exception as e:  # 그림은 덤이다 — 못 찍어도 까닭은 남긴다
+        bot.log.warning(f"퀘스트 창 그림을 못 찍음: {e}")
+    finally:
+        bot.to_main()
+    raise CannotProceed(f"공물 {now['count']}개({count_text(now)})인데 {waited:.0f}초 동안 고난도 퀘스트가 나타나지 않음 → 건너뜀"
+                        f" — CLI 퀘스트 {len(titles)}개 {titles[:12]}" + (f" → {shot}" if shot else ""))
+
+
 def verify(bot: Bot, cfg: dict) -> bool:
     """고난도 퀘스트를 깼으면 (목록에서 사라짐) 완료. 공물이 남아 있어도 숙제로는 하루 한 번이면 된다.
     공물이 모자라 못 도는 날도 완료."""
     if quest_visible(bot) is False:
         return True
-    count = bot.read_counter("tribute")
+    count = read_count(bot)["count"]  # run 과 같은 판정 (CLI·화면 중 적은 쪽)
     return count is not None and count < cfg["tribute"]["cost"]
 
 
@@ -106,11 +150,15 @@ def run(bot: Bot, cfg: dict) -> str:
         bot.log.info("심층 던전 창(매우 어려움)이 이미 열려 있음 → 바로 입장")
     else:
         bot.to_main()
-    start = bot.read_counter("tribute")
+    first = read_count(bot, hud=not ready)
+    start = first["count"]
     if start is None:
-        raise RuntimeError("공물 개수를 읽을 수 없어 중단")
+        raise RuntimeError(f"공물 개수를 읽을 수 없어 중단 → {bot.snapshot('counter_tribute_unreadable').name}")
+    if first["cli"] is not None and first["hud"] is not None and first["cli"] != first["hud"]:
+        bot.log.warning(f"공물 개수가 서로 다름: {count_text(first)} → 적은 {start}개로 봄")
+    bot.log.info(f"공물 {start}개 ({count_text(first)}), CLI 재화 줄 {first['raw']}")
     if start < c["cost"]:
-        return f"공물 {start}개, 진행 없음"
+        return f"공물 {start}개 ({count_text(first)}), 진행 없음"
 
     # 접속 직후에는 퀘스트가 아직 없을 수 있다
     # 단계: tr_wait(퀘스트 대기) → tr_open(n회차 진행하기) → travel → dungeon_enter → in_dungeon → dungeon_reward.
@@ -131,7 +179,7 @@ def run(bot: Bot, cfg: dict) -> str:
             # 기다릴 만큼 기다렸는데 없고 오늘 이 캐릭터가 심층 던전을 깼으면 사람이 먼저 한 것 — 실패로 남기지 않는다
             if (when := observed.deep_cleared_today(bot)):
                 return f"공물 {start}개 — 고난도 퀘스트가 안 뜸, 오늘 {when} 클리어 → 이미 깬 것으로 봄"
-            raise CannotProceed(f"공물 {start}개인데 {time.monotonic() - t0:.0f}초 동안 고난도 퀘스트가 나타나지 않음 → 건너뜀")
+            return no_quest(bot, c, first, time.monotonic() - t0)
         bot.log.info("고난도 퀘스트 대기 중")
         bot.sleep(5)  # 20초 간격이면 퀘스트가 뜬 뒤에도 한참 서 있어 멈춘 것처럼 보인다
 

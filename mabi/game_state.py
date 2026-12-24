@@ -31,13 +31,15 @@ class GameState:
         return self._ok
 
     def currency(self, display_name: str) -> int | None:
+        c = self.currency_entry(display_name)
+        return int(c.get("Amount", 0)) if c else None
+
+    def currency_entry(self, display_name: str) -> dict | None:
+        """get_currencies 에서 그 재화 한 줄 그대로 (Amount 말고 다른 칸도 보려고)."""
         data = self.query("get_currencies")
         if not isinstance(data, list):
             return None
-        for c in data:
-            if c.get("DisplayName") == display_name:
-                return int(c.get("Amount", 0))
-        return None
+        return next((c for c in data if isinstance(c, dict) and c.get("DisplayName") == display_name), None)
 
     def activity(self) -> dict | None:
         data = self.query("get_activity")
