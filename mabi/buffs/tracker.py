@@ -34,6 +34,10 @@ class BuffTracker:
         self._lock = threading.Lock()
         self.me: int | None = None
         self.live: dict[int, Buff] = {}
+        # 남(파티원 등)이 자기 자신에게 건 시간 있는 버프 {(대상, 개체): Buff}. 장판형 버프는 장판 안 사람에게 영구로 붙고
+        # 건 사람에게만 장판 유지 시간짜리가 하나 더 붙는다 (신념의 요새: 건 사람 12초 + 안에 선 모두 영구, 12초 뒤 다 같이
+        # 끝남, caps/fortress-1224). 영구 쪽에 남은 시간을 빌려 주려고 둔다. 내 것은 live 에 있다.
+        self.timers: dict[tuple[int, int], Buff] = {}
         self._n = 0
 
     def feed(self, key: str, v: dict, me: int | None) -> None:
@@ -41,8 +45,11 @@ class BuffTracker:
             return
         with self._lock:
             if me != self.me:
-                self.me, self.live = me, {}
-            if v.get("actor") != me or v.get("inst") is None:
+                self.me, self.live, self.timers = me, {}, {}
+            if v.get("inst") is None:
+                return
+            if v.get("actor") != me:
+                self._other(key, v)
                 return
             inst = v["inst"]
             if key == "buff.expire":
@@ -58,6 +65,16 @@ class BuffTracker:
             self.live[inst] = Buff(inst, v["buff"], v.get("caster"), dur, int(v.get("stack") or 1),
                                    time.monotonic(), old.order if old else self._n)
 
+    def _other(self, key: str, v: dict) -> None:
+        k = (v["actor"], v["inst"])
+        if key == "buff.expire":
+            self.timers.pop(k, None)
+            return
+        dur = v.get("dur")
+        if v.get("buff") is None or v.get("caster") != v["actor"] or dur is None or dur < FOREVER:
+            return
+        self.timers[k] = Buff(v["inst"], v["buff"], v["actor"], float(dur), int(v.get("stack") or 1), time.monotonic(), 0)
+
     def snapshot(self, now: float | None = None) -> list[Buff]:
         now = time.monotonic() if now is None else now
         with self._lock:
@@ -65,6 +82,14 @@ class BuffTracker:
                 del self.live[k]
             return sorted(self.live.values(), key=lambda b: b.order)
 
+    def caster_timers(self, now: float | None = None) -> list[Buff]:
+        """남이 자기에게 건 시간 있는 버프 (끝남을 놓친 것은 지속 + STALE 뒤 버린다)."""
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            for k in [k for k, b in self.timers.items() if now - b.at > b.dur + STALE]:
+                del self.timers[k]
+            return list(self.timers.values())
+
     def clear(self) -> None:
         with self._lock:
-            self.live = {}
+            self.live, self.timers = {}, {}

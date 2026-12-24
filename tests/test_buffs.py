@@ -79,6 +79,27 @@ class RowsTest(unittest.TestCase):
         self.assertIn("깨달음", [i["name"] for i in r["mine"]])
         self.assertEqual((r["debuffs"], r["theirs"]), ([], []))
 
+    def test_field_time(self):
+        """장판형: 건 사람 12초짜리 + 안에 선 사람 영구 → 영구 칸에도 장판 남은 시간 (신념의 요새, caps/fortress-1224)."""
+        from gui_app import buff_overlay as B
+        table = mock.Mock()
+        info = {10: {"name": "신념의 요새", "kind": "Buff", "skill_icon": "s/f.asset"},
+                11: {"name": "신념의 요새", "kind": "Buff", "skill_icon": "s/f.asset"},
+                12: {"name": "신념의 등불", "kind": "Buff", "skill_icon": "s/l.asset"}}
+        table.get.side_effect = lambda b: info.get(b, {})
+        t = tracker.BuffTracker()
+        add(t, 1, 11, dur=-9.46e10, caster=OTHER)                     # 파티원 장판 안 — 내겐 영구만
+        add(t, 50, 10, dur=12.0, caster=OTHER, actor=OTHER)           # 건 사람 본인의 12초짜리
+        add(t, 51, 12, dur=2.0, caster=OTHER, actor=OTHER)            # 등불 2초 맥박은 장판 시간으로 안 씀
+        add(t, 2, 12, dur=-9.46e10, caster=OTHER)
+        now = t.live[1].at
+        r = B.rows(t.snapshot(now), table, ME, now, B.clean({}), t.caster_timers(now))
+        got = {i["name"]: (i["left"], i["dur"]) for i in r["theirs"]}
+        self.assertAlmostEqual(got["신념의 요새"][0], 12.0, places=1)
+        self.assertEqual(got["신념의 등불"], (None, None))
+        add(t, 50, 10, key="buff.expire", actor=OTHER)
+        self.assertEqual(t.caster_timers(now), [t.timers[(OTHER, 51)]])
+
     def test_clean_and_seconds(self):
         from gui_app import buff_overlay as B
         self.assertEqual(B.clean({"x": 300, "size": "xl", "on": False})["x"], 100)
