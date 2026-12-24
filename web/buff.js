@@ -2,7 +2,7 @@
 /* 버프 탭 — 버프 오버레이 설정(cfg.buff_overlay, gui_app/buff_overlay.py)과 캐릭터별 버프 고르기(gui_app/buff_api.py).
  * 바꾸는 즉시 저장하고 오버레이에 반영한다. 고를 목록은 그 캐릭터에서 오버레이가 그린 버프 + 스카우터 기록에 남은 버프. */
 
-const BF_FLAGS = ['on', 'mine', 'theirs', 'debuffs'];
+const BF_FLAGS = ['on', 'mine', 'theirs', 'debuffs', 'food'];
 const BF_ROWS = { mine: '내가 건 것', theirs: '남이 건 것', debuffs: '해로운 것', scouter: '스카우터 기록에만' };
 const BF_ROW_TIP = { scouter: '딜 측정기 기록에 있지만 리모콘이 아직 못 본 버프 — 내 것·남의 것은 한 번 보면 갈린다' };
 let bfSlot = null;
@@ -44,6 +44,7 @@ async function saveBuffCfg() {
   v.y = Number($('#bf-y').value);
   v.per = Number($('#bf-per').value);
   paintBuffCfg(await mm.buff.cfg(v));
+  loadBuffList();   // 음식을 켜고 끄면 고를 목록도 바뀐다
 }
 
 function paintBuffList(r) {

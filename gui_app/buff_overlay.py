@@ -12,7 +12,7 @@
 작업 큐 오버레이가 캡처 제외가 안 걸린 PC 에서 쓰는 것과 같다). 클릭은 통과하고 포커스를 가져가지 않는다.
 자리: 게임 퀵슬롯(가운데 아래) 바로 위 (사용자 2026-12-24). 줄은 아래에서 위로 — 내 것이 퀵슬롯 바로 위, 그 위에 남의 것·해로움.
 설정(settings.json 'buffOverlay'): on · x(가운데)·y(아래 끝, 게임 화면 %) · size(s/m/l) · mine · theirs · debuffs · per(한 줄 칸 수).
-그릴 버프는 기본이 전부다 (사용자 2026-12-24) — 빼고 싶은 것은 캐릭터마다 '버프' 탭에서 고른다 (buffs.prefs).
+그릴 버프는 기본이 전부다 — 음식 버프만 food 를 켜야 (사용자 2026-12-24) — 빼고 싶은 것은 캐릭터마다 '버프' 탭에서 고른다 (buffs.prefs).
 한 줄이 per 칸을 넘으면 그 위로 줄을 더 쌓는다 (layout).
 """
 import ctypes
@@ -33,10 +33,10 @@ from .queue_overlay import _game_rect, to_logical
 
 log = logging.getLogger("mabi")
 
-DEFAULTS = {"on": True, "x": 50, "y": 87, "size": "m", "mine": True, "theirs": True, "debuffs": True, "per": 12}
+DEFAULTS = {"on": True, "x": 50, "y": 87, "size": "m", "mine": True, "theirs": True, "debuffs": True, "food": False, "per": 12}
 CHOICES = {"size": ("s", "m", "l")}
 RANGES = {"x": (0, 100), "y": (0, 100), "per": (3, 40)}
-FLAGS = ("on", "mine", "theirs", "debuffs")
+FLAGS = ("on", "mine", "theirs", "debuffs", "food")
 ICON = {"s": 36, "m": 46, "l": 58}   # 내 버프 아이콘 한 변 (논리 픽셀). 남의 것은 THEIRS 배, 해로움은 SMALL 배
 THEIRS = 0.8
 SMALL = 0.62
@@ -92,7 +92,7 @@ def rows(buffs, table, me, now: float, cfg: dict, timers=(), field_ids: set | No
     items: list[dict] = []
     for b in buffs:
         e = table.get(b.buff) if table else {}
-        if not e.get("name") or e.get("hidden"):
+        if not e.get("name") or e.get("hidden") or (e.get("food") and not cfg.get("food")):  # 음식은 기본 끔 (사용자 2026-12-24)
             continue
         left, f, typ = b.left(now), fields.get((b.caster, e["name"])), None
         if left is None and f:

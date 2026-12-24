@@ -13,6 +13,7 @@ import logging
 import threading
 
 from mabi import profile as prof
+from mabi.buffs.table import FOOD_ICON
 
 log = logging.getLogger("mabi")
 
@@ -49,8 +50,11 @@ class BuffApi:
         slot = int(slot)
         self._buff_seed(bov, slot)
         hide = bov.prefs.hidden(slot)
+        food = bool(self.cfg_buff_overlay().get("food"))
         items, pending = [], False
         for name, e in bov.prefs.seen(slot).items():
+            if not food and e.get("icon") == FOOD_ICON:   # 음식을 끈 동안은 고를 것도 없다
+                continue
             url = self._buff_icon(bov, e.get("icon"))
             pending |= url is None and bool(e.get("icon"))
             row = "debuffs" if e.get("kind") == "Debuff" else (e.get("row") or "scouter")
@@ -81,7 +85,7 @@ class BuffApi:
         entries = {}
         for bid in ids:
             e = bov.table.get(bid)
-            if e.get("name") and not e.get("hidden"):
+            if e.get("name") and not e.get("hidden") and not e.get("food"):
                 entries.setdefault(e["name"], {"icon": e.get("skill_icon") or e.get("icon"), "kind": e.get("kind"),
                                                "skill": bool(e.get("skill_icon"))})
         n = bov.prefs.seed(slot, entries)

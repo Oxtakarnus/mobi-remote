@@ -18,12 +18,13 @@ from .. import gamesheet as G
 
 log = logging.getLogger("mabi")
 
-FORMAT = 2
+FORMAT = 3
 HANGUL = re.compile("[가-힣]")
 SKILL_NAME = re.compile(r"[가-힣0-9A-Za-z :·'\-!?+()~.,%/]{1,30}")
 KINDS = ("Buff", "Debuff")
 BUFF_ICON = "UI/Sprites/BuffIcon/"
 SKILL_ICON = "Icons/CommonIcon/Skill_Icon_Battle/"
+FOOD_ICON = BUFF_ICON + "Buff_Food.png"   # 음식 버프 206개가 모두 이 그림 (food 표시)
 HIDDEN = ("비표시", "표시X", "비표기")
 # 이름이 스킬과 다른 버프 → 스킬 이름 (직업마다 실측해 가며 늘린다)
 LINK: dict[str, str] = {
@@ -82,6 +83,8 @@ def build(sh: G.Sheets) -> dict[str, dict]:
         skill = (skill_by_name.get(LINK_ID[bid]) if bid in LINK_ID else None) or skill_by_id.get(bid) or             (skill_by_name.get(LINK.get(base, base)) if base else None)
         if skill:
             e["skill_icon"] = skill
+        if e["icon"] == FOOD_ICON:
+            e["food"] = True
         if name and any(h in name for h in HIDDEN):
             e["hidden"] = True
         out[str(bid)] = e

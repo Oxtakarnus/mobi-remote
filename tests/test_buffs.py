@@ -78,6 +78,21 @@ class RowsTest(unittest.TestCase):
         r = B.rows(t.snapshot(), table, ME, t.live[1].at, B.clean({"debuffs": False, "theirs": False}))
         self.assertEqual((r["debuffs"], r["theirs"]), ([], []))
 
+    def test_food_off_by_default(self):
+        """음식 버프는 기본으로 안 그린다 — food 를 켜야 (사용자 2026-12-24)."""
+        from gui_app import buff_overlay as B
+        table = mock.Mock()
+        info = {1: {"name": "화신", "kind": "Buff", "skill_icon": "s/a.asset"},
+                2: {"name": "스시", "kind": "Buff", "icon": "UI/Sprites/BuffIcon/Buff_Food.png", "food": True}}
+        table.get.side_effect = lambda b: info.get(b, {})
+        t = tracker.BuffTracker()
+        add(t, 1, 1)
+        add(t, 2, 2, dur=600.0)
+        now = t.live[1].at
+        self.assertEqual([i["name"] for i in B.rows(t.snapshot(), table, ME, now, B.clean({}))["mine"]], ["화신"])
+        self.assertEqual([i["name"] for i in B.rows(t.snapshot(), table, ME, now, B.clean({"food": True}))["mine"]],
+                         ["화신", "스시"])
+
     def test_layout_wraps(self):
         """한 줄이 per 칸을 넘으면 위로 줄을 더 쌓는다 (사용자 2026-12-24)."""
         from gui_app import buff_overlay as B
