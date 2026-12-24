@@ -216,11 +216,11 @@ class TributeClearedTest(unittest.TestCase):
     def run_tr(self, resume, rows=(), visible=(False,), wait=0):
         from mabi.tasks import tribute
         b = self.tbot(resume, rows)
-        b.read_counter.return_value = 4
         b.session.login_at = 0.0
         c = {"cost": 2, "quest_wait": wait, "quest_login_wait": 600, "max_runs": 0}
         seen = iter(visible)
         with (mock.patch.object(tribute.situation, "dungeon_tab", return_value=None),
+              mock.patch.object(tribute, "read_count", return_value={"cli": 4, "hud": 4, "raw": {}, "count": 4}),
               mock.patch.object(tribute, "quest_visible", side_effect=lambda bot: next(seen, visible[-1]))):
             try:
                 return tribute.run(b, {"tribute": c}), b

@@ -47,6 +47,7 @@
   <button class="tab" data-tab="mission">미션</button>
   <button class="tab" data-tab="social">소셜</button>
   <button class="tab" data-tab="dye">염색</button>
+  <button class="tab" data-tab="buff">버프</button>
 </nav>
 
 <div id="offline-banner" class="banner hidden">
@@ -277,6 +278,31 @@
 
   <!-- 주변 -->
   <!-- 루틴 -->
+  <!-- 버프 오버레이 (web/buff.js) -->
+  <section class="panel" id="panel-buff">
+    <div class="toolbar bf-cfg">
+      <label class="chk" title="게임 화면 위, 퀵슬롯 위쪽에 버프·디버프를 띄웁니다 (패킷으로 읽음)"><input type="checkbox" id="bf-on"> 버프 오버레이</label>
+      <select id="bf-size" title="아이콘 크기"><option value="s">작게</option><option value="m">보통</option><option value="l">크게</option></select>
+      <label class="chk" title="내가 건 버프 (스킬·룬 효과)"><input type="checkbox" id="bf-mine"> 내 것</label>
+      <label class="chk" title="파티원 등 남이 건 버프"><input type="checkbox" id="bf-theirs"> 남의 것</label>
+      <label class="chk" title="해로운 효과 (누가 걸었든)"><input type="checkbox" id="bf-debuffs"> 해로움</label>
+      <label class="chk" title="한 줄에 이만큼 넘으면 위로 줄을 더 쌓습니다">한 줄 <input type="number" id="bf-per" class="w-num" min="3" max="40" step="1">칸</label>
+      <label class="chk" title="게임 화면 가로 % — 줄 가운데">가로 <input type="number" id="bf-x" class="w-num" min="0" max="100" step="1"></label>
+      <label class="chk" title="게임 화면 세로 % — 줄 아래 끝">세로 <input type="number" id="bf-y" class="w-num" min="0" max="100" step="1"></label>
+      <span class="spacer"></span>
+      <button class="btn btn-ghost" data-refresh="buff">↻ 갱신</button>
+    </div>
+    <div class="card card-wide">
+      <h3 class="h3-tools">캐릭터별 표시 <small title="기본은 전부 표시 — 이 캐릭터에서 오버레이가 그린 버프와 스카우터 기록에 남은 버프가 쌓입니다">체크를 풀면 오버레이에서 뺌</small>
+        <select id="bf-char" class="sort sort-inline" title="캐릭터"></select>
+        <span class="count" id="bf-count"></span>
+        <span class="spacer"></span>
+        <button class="btn btn-tiny" id="bf-all-on">모두 표시</button>
+        <button class="btn btn-tiny" id="bf-all-off">모두 숨김</button></h3>
+      <div id="bf-list"></div>
+    </div>
+  </section>
+
   <!-- 염색 -->
   <section class="panel" id="panel-dye">
     <div class="toolbar">
@@ -890,6 +916,7 @@
 <script src="dye-ui.js"></script>
 <script src="daily.js"></script>
 <script src="chars.js"></script>
+<script src="buff.js"></script>
 <script src="main.js"></script><!-- 시작: 모든 스크립트가 읽힌 뒤 -->
 </body>
 </html>

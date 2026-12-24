@@ -1064,3 +1064,18 @@ select.q-who-pick { width: 100%; padding: 6px 8px; margin: 6px 0; }
 .dye-reach-tag.lv-wide, .dye-reach-tag.lv-some { color: var(--ok); border-color: var(--ok-line); background: var(--ok-bg); }
 .dye-reach-tag.lv-narrow, .dye-reach-tag.lv-edge { color: var(--warn); border-color: var(--warn-line); background: var(--warn-bg); }
 .dye-reach-tag.lv-none { text-decoration: line-through; }
+
+/* 버프 탭 (web/buff.js) */
+.bf-cfg { flex-wrap: wrap; gap: 10px; }
+.bf-group { margin-top: 10px; }
+.bf-gh { color: var(--fg-dim); font-size: 12px; margin-bottom: 6px; }
+.bf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.bf-chip input { margin: 0 0 0 2px; flex: none; }
+.bf-chip { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 4px; border: 1px solid var(--line-2);
+  border-radius: 8px; background: var(--bg-2, transparent); color: var(--fg); cursor: pointer; text-align: left; min-width: 0; }
+.bf-chip:hover { background: var(--hover); }
+.bf-chip img, .bf-chip .bf-noicon { width: 32px; height: 32px; border-radius: 6px; flex: none; }
+.bf-chip .bf-noicon { display: grid; place-items: center; background: var(--hover); font-size: 11px; color: var(--fg-mute); }
+.bf-chip span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.bf-chip.off { opacity: .38; border-style: dashed; }
+.bf-chip.off span:last-child { text-decoration: line-through; }

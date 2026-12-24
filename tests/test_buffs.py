@@ -57,7 +57,7 @@ class RowsTest(unittest.TestCase):
                 2: {"name": "작열", "kind": "Buff", "icon": "b.png"},
                 3: {"name": "오염", "kind": "Debuff", "icon": "c.png"},
                 4: {"name": "지휘관(비표시)", "kind": "Buff", "hidden": True},
-                5: {"name": "깨달음", "kind": "Buff", "icon": "d.png"},       # 영구·중첩 없음 → 안 보임
+                5: {"name": "깨달음", "kind": "Buff", "icon": "d.png"},       # 영구·중첩 없음도 보인다 (기본은 전부)
                 6: {"name": "침식", "kind": "Buff", "icon": "e.png"},         # 영구지만 중첩이 쌓임
                 7: {"name": "화신", "kind": "Buff", "skill_icon": "s/a.asset"}}  # 같은 이름 다른 id → 하나로
         table.get.side_effect = lambda b: info.get(b, {})
@@ -71,13 +71,21 @@ class RowsTest(unittest.TestCase):
         add(t, 7, 7, dur=5, stack=2)
         add(t, 8, 2, caster=OTHER)                      # 남이 건 작열 → 남의 것 칸
         r = B.rows(t.snapshot(), table, ME, t.live[1].at, B.clean({}))
-        self.assertEqual([i["name"] for i in r["mine"]], ["화신", "작열", "침식"])
+        self.assertEqual([i["name"] for i in r["mine"]], ["화신", "작열", "깨달음", "침식"])
         self.assertEqual(r["mine"][0]["stack"], 2)                # 내가 건 화신 (id 7)
         self.assertEqual([i["name"] for i in r["theirs"]], ["화신", "작열"])  # 파티원이 건 화신 (id 1)
         self.assertEqual([i["name"] for i in r["debuffs"]], ["오염"])
-        r = B.rows(t.snapshot(), table, ME, t.live[1].at, B.clean({"forever": True, "debuffs": False, "theirs": False}))
-        self.assertIn("깨달음", [i["name"] for i in r["mine"]])
+        r = B.rows(t.snapshot(), table, ME, t.live[1].at, B.clean({"debuffs": False, "theirs": False}))
         self.assertEqual((r["debuffs"], r["theirs"]), ([], []))
+
+    def test_layout_wraps(self):
+        """한 줄이 per 칸을 넘으면 위로 줄을 더 쌓는다 (사용자 2026-12-24)."""
+        from gui_app import buff_overlay as B
+        it = {"skill": True}
+        lines, h = B.layout({"mine": [it] * 25, "debuffs": [it] * 2}, 40, 12)
+        self.assertEqual([(k, len(c)) for k, _, c in lines], [("mine", 12), ("mine", 12), ("mine", 1), ("debuffs", 2)])
+        self.assertAlmostEqual(h, 3 * B.line_height(40, [it]) + B.line_height(40 * B.SMALL, [it]))
+        self.assertEqual(B.clean({"per": 99})["per"], 40)
 
     def test_field_split(self):
         """장판형은 두 칸: 장판 안(영구, 숫자 없음) + 장판 유지 시간 (신념의 요새, caps/fortress-1224 — 사용자 2026-12-24)."""

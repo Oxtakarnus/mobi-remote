@@ -155,6 +155,7 @@ web/                          화면 (빌드 없이 <script> 여러 개가 같�
 | 게임 화면(실제 픽셀) 위에 Qt 창 겹치기 — 게임이 있는 모니터·배율 | `queue_overlay.to_logical` | 작업 큐 오버레이, 염색 표시, 버프 오버레이 |
 | 시트 행 안 문자열 칸 찾기 (필드 이름표가 없는 시트) | `gamesheet.text_starts` · `gamesheet.string_fields` | 버프 표(`buffs.table`), research/combat 스킬·버프 이름표 |
 | 내 캐릭터 버프 (패킷 buff.add·refresh·expire) | `packet_monitor` 의 `buffs`(`buffs.tracker.BuffTracker`) | 버프 오버레이(`gui_app/buff_overlay.py`) · 투창 패턴은 buff.add 를 spear.buff 로 받음 |
+| 캐릭터별 버프 고르기 (숨긴 버프·본 버프, 로컬 buff_prefs.json) | `buffs.prefs.BuffPrefs` (오버레이가 들고 있음 — `BuffOverlay.prefs`) | 버프 오버레이 그리기 전 거르기 · '버프' 탭(`gui_app/buff_api.py`, `web/buff.js`) · 스카우터 기록으로 처음 채우기(`buffs.scouter`) |
 | 염색 팔레트가 떠 있나·색 찾을 범위 (자리는 게임 화면 비율로 정해 둠, 테두리로 확인) | `dye.detect.palette_at` · `frame_skip` | `dye.tracker.DyeTracker` |
 | 색을 재질(천·가죽·금속·나무)로 집을 수 있나 · 화면 칸 재질 | `dye.gamut.GamutStore` (`judge`·`reach`) · `Gamut.material_of` | 염색 탭 `dye_reach`, `DyeTracker._note` |
 | 염색 맞출 자리 — 시작 화면 복원·지금 자세·해 찾기(세 색 → 두 색)·안내·게임 판정(말풍선 색) | `dye.autofit.Session` (`solve`·`pose`·`guide`·`caught`) · 자동 입력 `AutoDriver` · 단계 `gui_app/dye_fit.FitAssist` | 염색 맞추기 키·염색 탭 '자리 찾기' |

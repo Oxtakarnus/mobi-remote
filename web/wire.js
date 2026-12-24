@@ -15,6 +15,7 @@ const LOADERS = {
   mission: (refresh) => loadMission(refresh),
   social: (refresh) => loadSocial(refresh),
   dye: () => loadDye(),
+  buff: () => loadBuff(),
 };
 
 let activeTab = 'chars';

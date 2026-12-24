@@ -11,7 +11,9 @@
 개발 중이라 캡처에 잡힌다 (사용자 2026-12-24: 밖에서도 보이게). 대신 봇이 화면을 찍는 동안만 숨는다 (screen.add_grab_veil —
 작업 큐 오버레이가 캡처 제외가 안 걸린 PC 에서 쓰는 것과 같다). 클릭은 통과하고 포커스를 가져가지 않는다.
 자리: 게임 퀵슬롯(가운데 아래) 바로 위 (사용자 2026-12-24). 줄은 아래에서 위로 — 내 것이 퀵슬롯 바로 위, 그 위에 남의 것·해로움.
-설정(settings.json 'buffOverlay'): on · x(가운데)·y(아래 끝, 게임 화면 %) · size(s/m/l) · mine · theirs · debuffs · forever.
+설정(settings.json 'buffOverlay'): on · x(가운데)·y(아래 끝, 게임 화면 %) · size(s/m/l) · mine · theirs · debuffs · per(한 줄 칸 수).
+그릴 버프는 기본이 전부다 (사용자 2026-12-24) — 빼고 싶은 것은 캐릭터마다 '버프' 탭에서 고른다 (buffs.prefs).
+한 줄이 per 칸을 넘으면 그 위로 줄을 더 쌓는다 (layout).
 """
 import ctypes
 import logging
@@ -23,16 +25,18 @@ from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QWidget
 
+from mabi import profile as prof
 from mabi import screen as scr
+from mabi.buffs.prefs import BuffPrefs
 
 from .queue_overlay import _game_rect, to_logical
 
 log = logging.getLogger("mabi")
 
-DEFAULTS = {"on": True, "x": 50, "y": 87, "size": "m", "mine": True, "theirs": True, "debuffs": True, "forever": False}
+DEFAULTS = {"on": True, "x": 50, "y": 87, "size": "m", "mine": True, "theirs": True, "debuffs": True, "per": 12}
 CHOICES = {"size": ("s", "m", "l")}
-RANGES = {"x": (0, 100), "y": (0, 100)}
-FLAGS = ("on", "mine", "theirs", "debuffs", "forever")
+RANGES = {"x": (0, 100), "y": (0, 100), "per": (3, 40)}
+FLAGS = ("on", "mine", "theirs", "debuffs")
 ICON = {"s": 36, "m": 46, "l": 58}   # 내 버프 아이콘 한 변 (논리 픽셀). 남의 것은 THEIRS 배, 해로움은 SMALL 배
 THEIRS = 0.8
 SMALL = 0.62
@@ -82,8 +86,7 @@ def rows(buffs, table, me, now: float, cfg: dict, timers=(), field_ids: set | No
     나가면 사라짐) · "time" = 장판 유지 시간(건 사람의 시간 버프 — 곧 꺼지면 빠질 때를 잰다). 남이 건 장판은 내가 안에
     있을 때만 유지 시간 칸을 만든다. 유지 시간 버프 id 는 field_ids 에 모은다 (장판 밖에서도 알아보게).
     같은 칸·같은 type 에서 이름이 같으면 하나로 — 남은 시간이 가장 긴 것, 중첩은 큰 쪽 (같은 버프가 여러 개체·여러 id 로
-    붙는다: 신념의 등불 영구 8개, 기세·벽력타 id 둘). 스킬 아이콘이 없는 영구 버프는 중첩이 쌓이는 것만 (침식 110중첩) —
-    forever 면 다."""
+    붙는다: 신념의 등불 영구 8개, 기세·벽력타 id 둘). 게임 내부 버프(hidden) 말고는 다 — 빼는 것은 캐릭터별 고르기로."""
     field_ids = set(FIELD_TIME_IDS) if field_ids is None else field_ids
     fields = field_timers(buffs, timers, table, me, now)
     items: list[dict] = []
@@ -99,10 +102,7 @@ def rows(buffs, table, me, now: float, cfg: dict, timers=(), field_ids: set | No
                 items.append(_item(table.get(f[2]) or e, f[2], f[0], f[1], 1, b.caster, me, b.order, "time"))
         elif left is not None and b.buff in field_ids:
             typ = "time"
-        it = _item(e, b.buff, left, b.dur, b.stack, b.caster, me, b.order, typ)
-        if not it["skill"] and left is None and b.stack <= 1 and not typ and not cfg.get("forever"):
-            continue
-        items.append(it)
+        items.append(_item(e, b.buff, left, b.dur, b.stack, b.caster, me, b.order, typ))
     best: dict[tuple, dict] = {}
     for it in items:
         row = "debuffs" if it["kind"] == "Debuff" else "theirs" if it["theirs"] else "mine"
@@ -121,6 +121,26 @@ def rows(buffs, table, me, now: float, cfg: dict, timers=(), field_ids: set | No
         if cfg.get(row, True):   # 스킬 버프가 앞, 장판은 효과(in) 다음 유지 시간(time)
             out[row].append(it)
     return out
+
+
+SIZES = (("mine", 1.0), ("theirs", THEIRS), ("debuffs", SMALL))
+
+
+def layout(data: dict[str, list[dict]], big: float, per: int) -> tuple[list[tuple[str, float, list[dict]]], float]:
+    """그릴 줄 [(줄 이름, 칸 크기, 항목)] — 아래에서 위 차례. 한 줄이 per 칸을 넘으면 그 위로 이어 쌓는다. 그리고 전체 높이."""
+    lines, h = [], 0.0
+    for key, k in SIZES:
+        items = data.get(key) or []
+        s = big * k
+        for i in range(0, len(items), max(1, per)):
+            chunk = items[i:i + per]
+            lines.append((key, s, chunk))
+            h += line_height(s, chunk)
+    return lines, h
+
+
+def line_height(s: float, items: list[dict]) -> float:
+    return s + (20 if any(not it["skill"] for it in items) else 0) + s * GAP + s * 0.12   # 이름이 붙는 칸이 있으면 글자 몫
 
 
 def _item(e: dict, buff: int, left, dur, stack: int, caster, me, order: int, typ) -> dict:
@@ -146,6 +166,7 @@ class BuffWindow(QWidget):
         self.svc = service
         self.data: dict[str, list[dict]] = {}
         self.size_px = ICON["m"]
+        self.per = DEFAULTS["per"]
         self.font = QFont("Malgun Gothic")
 
     def _font(self, px: float) -> QFont:
@@ -158,21 +179,17 @@ class BuffWindow(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
-        big = self.size_px
         y = float(self.height())  # 아래에서 위로 쌓는다
         blink = int(time.monotonic() * 4) % 2 == 0
-        for key, s in (("mine", big), ("theirs", big * THEIRS), ("debuffs", big * SMALL)):
-            items = self.data.get(key) or []
-            if not items:
-                continue
+        for key, s, items in layout(self.data, self.size_px, self.per)[0]:
             gap = s * GAP
-            y -= s + (20 if any(not it["skill"] for it in items) else 0)
+            top = y - line_height(s, items) + gap + s * 0.12
             widths = [max(s, 74.0) if not it["skill"] else s for it in items]   # 이름이 붙는 칸은 넓게
             x = (self.width() - sum(widths) - gap * (len(items) - 1)) / 2
             for it, cell in zip(items, widths):
-                self._cell(p, QRectF(x + (cell - s) / 2, y, s, s), it, key == "debuffs", blink, not it["skill"], cell)
+                self._cell(p, QRectF(x + (cell - s) / 2, top, s, s), it, key == "debuffs", blink, not it["skill"], cell)
                 x += cell + gap
-            y -= gap + s * 0.12
+            y -= line_height(s, items)
         p.end()
 
     def _cell(self, p: QPainter, r: QRectF, it: dict, bad: bool, blink: bool, label: bool, cell: float) -> None:
@@ -257,6 +274,8 @@ class BuffOverlay(QObject):
         self.cfg = clean(cfg)
         self.paths = paths
         self.field_ids: set[int] = set(FIELD_TIME_IDS)   # 장판 유지 시간 버프 id (보면서 늘어난다)
+        self.prefs = BuffPrefs(paths.data)   # 캐릭터별 숨긴 버프·본 버프 (리모콘 '버프' 탭이 고른다)
+        self._names: tuple[float, dict[str, int]] = (-1e9, {})
         self.win: BuffWindow | None = None
         self.table = None
         self.icons = None
@@ -291,6 +310,13 @@ class BuffOverlay(QObject):
         except Exception as e:  # noqa: BLE001 — 오버레이가 리모콘을 멈추게 하지 않는다
             log.warning("버프 오버레이: 버프 표를 못 만듦 (%s)", e)
 
+    def ready(self) -> bool:
+        """버프 표가 준비됐나. 아니면 준비를 시작한다 (오버레이를 꺼 둔 채 '버프' 탭만 열 때)."""
+        if self.table is None and not self._loading:
+            self._loading = True
+            threading.Thread(target=self._load, name="buff-table", daemon=True).start()
+        return self.table is not None
+
     def pixmap(self, icon: str | None) -> QPixmap | None:
         if not icon or self.icons is None:
             return None
@@ -311,16 +337,39 @@ class BuffOverlay(QObject):
             m = packet_monitor.shared(self.paths.logs)
         return m
 
+    def slot_of(self, name: str | None) -> int | None:
+        """패킷 캐릭터 이름 → profile 슬롯 (60초마다 다시 읽는다). 모르면 None — 그땐 고르기 없이 다 그린다."""
+        if not name:
+            return None
+        at, names = self._names
+        if time.monotonic() - at > 60:
+            try:
+                names = {c["name"]: int(c["slot"]) for c in prof.chars(self.paths) if c.get("name")}
+            except Exception as e:  # noqa: BLE001
+                log.debug("버프 오버레이: 캐릭터 목록을 못 읽음 (%s)", e)
+                names = {}
+            self._names = (time.monotonic(), names)
+        return names.get(name)
+
+    def current_slot(self) -> int | None:
+        from mabi import packet_monitor
+        m = packet_monitor.current()
+        return self.slot_of(m.state.my_name) if m is not None else None
+
     def refresh(self) -> None:
         data = {}
         if self.cfg["on"]:
-            if self.table is None and not self._loading:
-                self._loading = True
-                threading.Thread(target=self._load, name="buff-table", daemon=True).start()
+            self.ready()
             m = self._monitor()
             if self.table is not None and m is not None and m.status == "running":
                 now = time.monotonic()
                 data = rows(m.buffs.snapshot(now), self.table, m.buffs.me, now, self.cfg, m.buffs.caster_timers(now), self.field_ids)
+                slot = self.slot_of(m.state.my_name)
+                if slot is not None:
+                    self.prefs.see(slot, data)
+                    hide = self.prefs.hidden(slot)
+                    if hide:
+                        data = {k: [i for i in v if i["name"] not in hide] for k, v in data.items()}
         rect = _game_rect(self.title) if any(data.values()) else None
         if not rect:
             if self.win and self.win.isVisible():
@@ -332,8 +381,8 @@ class BuffOverlay(QObject):
         w.data = data
         _, lx, ly, r = to_logical(rect)
         lw, lh = rect[2] / r, rect[3] / r
-        w.size_px = ICON[self.cfg["size"]]
-        h = w.size_px * (1.2 + THEIRS * 1.7 + SMALL * 1.7) + w.size_px
+        w.size_px, w.per = ICON[self.cfg["size"]], self.cfg["per"]
+        h = layout(data, w.size_px, w.per)[1] + w.size_px * 0.2
         cx, cy = lx + lw * self.cfg["x"] / 100, ly + lh * self.cfg["y"] / 100
         w.setGeometry(round(cx - lw / 2), round(cy - h), round(lw), round(h))  # y 는 아래 끝
         if not w.isVisible():
@@ -366,6 +415,7 @@ class BuffOverlay(QObject):
 
     def close(self) -> None:
         self.timer.stop()
+        self.prefs.flush()
         scr.remove_grab_veil(self)
         if self.win:
             self.win.hide()

@@ -36,6 +36,7 @@ from mabi.dye.presets import PresetStore
 from mabi.nudge import CursorNudge
 from mabi.store import Favorites
 
+from .buff_api import BuffApi
 from .chars_api import CharsApi
 from .daily_api import DailyApi
 from .queue_api import QueueApi
@@ -116,7 +117,7 @@ def _opts_kw(opts) -> dict:
     return kw
 
 
-class Api(DailyApi, CharsApi, QueueApi):
+class Api(DailyApi, CharsApi, QueueApi, BuffApi):
     def __init__(self, paths):
         self.paths = paths
         self.win = None
@@ -143,6 +144,7 @@ class Api(DailyApi, CharsApi, QueueApi):
         self.dyes: DyeService | None = None  # QObject 라 화면 스레드에서 만든다 (attach)
         self.qov: OverlayService | None = None  # 작업 큐 오버레이 — 이것도 attach 에서
         self.bov: BuffOverlay | None = None     # 버프 오버레이 — 이것도 attach 에서
+        self._buff_init()                       # '버프' 탭 (buff_api.BuffApi)
         self._nudge_err: str | None = None
         self.nudge = CursorNudge(on_error=self._on_nudge_error)
 
@@ -160,7 +162,7 @@ class Api(DailyApi, CharsApi, QueueApi):
         self.dyes.set_view(self.settings.get("dyeView"))
         self.qov = OverlayService(title, self.settings.get("overlay"),
                                   self.queue.snapshot())
-        self.bov = BuffOverlay(title, self.settings.get("buffOverlay"), self.paths, watch=bool(game.get("packet_watch", True)))
+        self.bov = BuffOverlay(title, self.settings.get("buffOverlay"), self.paths, watch=bool(game["packet_watch"]))
 
     def initial(self) -> dict:
         """첫 페인트 전에 페이지에 심을 값 (window.__MM_INIT__). 테마가 늦게 오면 화면이 번쩍인다."""
