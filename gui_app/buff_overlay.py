@@ -10,7 +10,8 @@
 
 개발 중이라 캡처에 잡힌다 (사용자 2026-12-24: 밖에서도 보이게). 대신 봇이 화면을 찍는 동안만 숨는다 (screen.add_grab_veil —
 작업 큐 오버레이가 캡처 제외가 안 걸린 PC 에서 쓰는 것과 같다). 클릭은 통과하고 포커스를 가져가지 않는다.
-설정(settings.json 'buffOverlay'): on · x·y(내 버프 줄 가운데, 게임 화면 %) · size(s/m/l) · mine · theirs · debuffs · forever.
+자리: 게임 퀵슬롯(가운데 아래) 바로 위 (사용자 2026-12-24). 줄은 아래에서 위로 — 내 것이 퀵슬롯 바로 위, 그 위에 남의 것·해로움.
+설정(settings.json 'buffOverlay'): on · x(가운데)·y(아래 끝, 게임 화면 %) · size(s/m/l) · mine · theirs · debuffs · forever.
 """
 import ctypes
 import logging
@@ -28,7 +29,7 @@ from .queue_overlay import _game_rect, to_logical
 
 log = logging.getLogger("mabi")
 
-DEFAULTS = {"on": True, "x": 50, "y": 68, "size": "m", "mine": True, "theirs": True, "debuffs": True, "forever": False}
+DEFAULTS = {"on": True, "x": 50, "y": 90, "size": "m", "mine": True, "theirs": True, "debuffs": True, "forever": False}
 CHOICES = {"size": ("s", "m", "l")}
 RANGES = {"x": (0, 100), "y": (0, 100)}
 FLAGS = ("on", "mine", "theirs", "debuffs", "forever")
@@ -121,19 +122,20 @@ class BuffWindow(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
         big = self.size_px
-        y = 0.0
+        y = float(self.height())  # 아래에서 위로 쌓는다
         blink = int(time.monotonic() * 4) % 2 == 0
         for key, s in (("mine", big), ("theirs", big * THEIRS), ("debuffs", big * SMALL)):
             items = self.data.get(key) or []
             if not items:
                 continue
             gap = s * GAP
+            y -= s + (20 if any(not it["skill"] for it in items) else 0)
             widths = [max(s, 74.0) if not it["skill"] else s for it in items]   # 이름이 붙는 칸은 넓게
             x = (self.width() - sum(widths) - gap * (len(items) - 1)) / 2
             for it, cell in zip(items, widths):
                 self._cell(p, QRectF(x + (cell - s) / 2, y, s, s), it, key == "debuffs", blink, not it["skill"], cell)
                 x += cell + gap
-            y += s + (17 if any(not it["skill"] for it in items) else s * 0.12) + gap
+            y -= gap + s * 0.12
         p.end()
 
     def _cell(self, p: QPainter, r: QRectF, it: dict, bad: bool, blink: bool, label: bool, cell: float) -> None:
@@ -291,7 +293,7 @@ class BuffOverlay(QObject):
         w.size_px = ICON[self.cfg["size"]]
         h = w.size_px * (1.2 + THEIRS * 1.7 + SMALL * 1.7) + w.size_px
         cx, cy = lx + lw * self.cfg["x"] / 100, ly + lh * self.cfg["y"] / 100
-        w.setGeometry(round(cx - lw / 2), round(cy - w.size_px / 2), round(lw), round(h))
+        w.setGeometry(round(cx - lw / 2), round(cy - h), round(lw), round(h))  # y 는 아래 끝
         if not w.isVisible():
             w.show()
         w.update()
