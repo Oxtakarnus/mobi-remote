@@ -168,12 +168,11 @@ class BuffWindow(QWidget):
         p.setBrush(Qt.NoBrush)  # 앞 칸의 점 붓이 테두리 안을 칠하지 않게
         p.drawRoundedRect(r, rad, rad)
         txt = seconds(left)
-        if txt:
-            self._outlined(p, txt, r.adjusted(0, s * 0.5, 0, 0), self._font(s * 0.3), QColor(255, 255, 255),
-                           Qt.AlignHCenter | Qt.AlignVCenter)
-        if it["stack"] > 1:
-            self._outlined(p, str(it["stack"]), r.adjusted(0, 0, -s * 0.05, -s * 0.02), self._font(s * 0.3),
-                           GOLD, Qt.AlignRight | Qt.AlignBottom)
+        if txt:  # 남은 시간은 가운데 크게, 아이콘이 비치게 반투명
+            self._outlined(p, txt, r, self._font(s * 0.42), QColor(255, 255, 255, 190), Qt.AlignCenter)
+        if it["stack"] > 1:  # 중첩은 오른쪽 위에 작게
+            self._outlined(p, str(it["stack"]), r.adjusted(0, s * 0.03, -s * 0.06, 0), self._font(max(9.0, s * 0.26)),
+                           GOLD, Qt.AlignRight | Qt.AlignTop)
         if it["theirs"] and bad:  # 해로움 줄은 누가 걸었는지 점으로 (남의 것 줄은 줄이 따로라 필요 없다)
             p.setPen(Qt.NoPen)
             p.setBrush(CYAN)
@@ -198,7 +197,7 @@ class BuffWindow(QWidget):
             y = r.y() + (r.height() + fm.ascent() - fm.descent()) / 2
         path = QPainterPath()
         path.addText(QPointF(x, y), f, text)
-        pen = QPen(QColor(0, 0, 0, 220), max(2.0, f.pixelSize() / 4.5))
+        pen = QPen(QColor(0, 0, 0, min(220, color.alpha())), max(2.0, f.pixelSize() / 4.5))  # 글자가 반투명이면 테두리도
         pen.setJoinStyle(Qt.RoundJoin)
         p.strokePath(path, pen)
         p.fillPath(path, color)
