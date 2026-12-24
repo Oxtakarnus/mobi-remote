@@ -93,6 +93,29 @@ class RowsTest(unittest.TestCase):
         self.assertEqual([i["name"] for i in B.rows(t.snapshot(), table, ME, now, B.clean({"food": True}))["mine"]],
                          ["화신", "스시"])
 
+    def test_summary_merges_stat_buffs(self):
+        """능력치만 오르내리는 버프는 아이콘 대신 합계 줄로 — 스킬 버프는 아이콘 그대로 (사용자 2026-12-24)."""
+        from gui_app import buff_overlay as B
+        table = mock.Mock()
+        info = {1: {"name": "밤의 축복", "kind": "Buff", "skill_icon": "s/a.asset", "stats": [["공격력", 15.0, "%"]]},
+                2: {"name": "룬 효과", "kind": "Buff", "stats": [["공격력", 5.0, "%"], ["치명타 확률", 3.0, "%"]]},
+                3: {"name": "룬 효과", "kind": "Buff", "stats": [["공격력", 500.0, ""]]},
+                4: {"name": "전술가", "kind": "Buff", "stats": [["공격력", 2.5, "%"]], "stack_fx": True},
+                5: {"name": "둔화", "kind": "Debuff", "stats": [["이동 속도", -30.0, "%"]]}}
+        table.get.side_effect = lambda b: info.get(b, {})
+        t = tracker.BuffTracker()
+        for i, (bid, stack) in enumerate(((1, 1), (2, 1), (3, 1), (4, 3), (5, 1))):
+            add(t, i + 1, bid, stack=stack)
+        now = t.live[1].at
+        d = B.summarize(B.rows(t.snapshot(), table, ME, now, B.clean({})))
+        self.assertEqual([i["name"] for i in d["mine"]], ["밤의 축복"])
+        self.assertEqual(d["debuffs"], [])
+        self.assertEqual(d["summary"], [("공격력", [(12.5, "%"), (500.0, "")]), ("치명타 확률", [(3.0, "%")]),
+                                        ("이동 속도", [(-30.0, "%")])])   # 같은 이름 다른 id 도 다 더하고, 중첩 효과는 × 중첩
+        self.assertEqual(B.stat_text(*d["summary"][0]), "공격력 +12.5% +500")
+        lines, h = B.layout(d, 46, 12)
+        self.assertEqual(lines[0][0], "summary")   # 맨 아래
+
     def test_layout_wraps(self):
         """한 줄이 per 칸을 넘으면 위로 줄을 더 쌓는다 (사용자 2026-12-24)."""
         from gui_app import buff_overlay as B

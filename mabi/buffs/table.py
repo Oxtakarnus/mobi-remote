@@ -6,6 +6,7 @@ Buff 시트 (2026-12-24 실측, 필드 이름은 데이터에 없다 — researc
 스킬 ↔ 버프: 버프 id 가 스킬 id 와 같으면 그 스킬 (화신·치유), 아니면 같은 이름의 전투 스킬. 그 스킬 아이콘
 'Icons/CommonIcon/Skill_Icon_Battle/…asset' 을 skill_icon 으로. 진언 등 이름이 다른 것은 LINK 표로 잇는다.
 hidden: 이름에 '비표시'·'표시X'·'비표기' — 게임도 안 보여 주는 내부 버프로 본다 (가정).
+stats·stack_fx: 순수 능력치 버프의 [[능력치, 값, 단위]] — 오버레이 합계 줄 (mabi.buffs.stats).
 """
 from __future__ import annotations
 
@@ -18,7 +19,7 @@ from .. import gamesheet as G
 
 log = logging.getLogger("mabi")
 
-FORMAT = 4
+FORMAT = 5
 HANGUL = re.compile("[가-힣]")
 SKILL_NAME = re.compile(r"[가-힣0-9A-Za-z :·'\-!?+()~.,%/]{1,30}")
 KINDS = ("Buff", "Debuff")
@@ -89,6 +90,9 @@ def build(sh: G.Sheets) -> dict[str, dict]:
         if name and any(h in name for h in HIDDEN):
             e["hidden"] = True
         out[str(bid)] = e
+    from . import stats
+    n = stats.annotate(sh, starts, out)
+    log.info("버프 표: 능력치 버프 %d개", n)
     return out
 
 

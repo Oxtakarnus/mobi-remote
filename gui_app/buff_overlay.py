@@ -14,6 +14,9 @@
 설정(settings.json 'buffOverlay'): on · x(가운데)·y(아래 끝, 게임 화면 %) · size(s/m/l) · mine · theirs · debuffs · per(한 줄 칸 수).
 그릴 버프는 기본이 전부다 — 음식 버프만 food 를 켜야 (사용자 2026-12-24) — 빼고 싶은 것은 캐릭터마다 '버프' 탭에서 고른다 (buffs.prefs).
 한 줄이 per 칸을 넘으면 그 위로 줄을 더 쌓는다 (layout).
+능력치만 오르내리는 버프(룬·조건 버프 등, 표의 stats)는 아이콘 대신 맨 아래 합계 줄 하나로 — '공격력 +25% · 치명타 확률 +5%'
+(사용자 2026-12-24: 시간·중첩 없이 계열별 합만). 스킬·시즌 스킬 버프와 장판, 특수 효과가 섞인 버프는 켜지고 꺼지는 때를 봐야
+해서 지금처럼 아이콘 (summarize).
 """
 import ctypes
 import logging
@@ -27,6 +30,7 @@ from PySide6.QtWidgets import QWidget
 
 from mabi import profile as prof
 from mabi import screen as scr
+from mabi.buffs import stats as bstats
 from mabi.buffs.prefs import BuffPrefs
 
 from .queue_overlay import _game_rect, to_logical
@@ -44,6 +48,8 @@ GAP = 0.14
 ENDING = 3.0                          # 이 초 아래면 테두리를 깜빡인다
 FIELD_MIN = 5.0                       # 장판 유지 시간으로 빌려 올 건 사람 버프의 최소 지속 (신념의 등불 2초 맥박은 빼려고)
 RED, GOLD, CYAN = QColor(230, 70, 70), QColor(255, 196, 70), QColor(90, 210, 255)
+UP, DOWN = QColor(130, 235, 140), QColor(255, 120, 110)   # 합계 줄: 좋아짐 · 나빠짐
+SUM_K = 0.36                          # 합계 줄 글자 크기 (아이콘 한 변 배)
 FIELD_IN, FIELD_TIME = QColor(110, 220, 120), QColor(185, 135, 255)   # 장판 안(효과 받는 중) · 장판 유지 시간
 FIELD_TIME_IDS = frozenset({513696161})   # 확인한 장판 유지 시간 버프 (신념의 요새 건 사람 12초, caps/fortress-1224)
 
@@ -106,7 +112,8 @@ def rows(buffs, table, me, now: float, cfg: dict, timers=(), field_ids: set | No
     best: dict[tuple, dict] = {}
     for it in items:
         row = "debuffs" if it["kind"] == "Debuff" else "theirs" if it["theirs"] else "mine"
-        k = (row, it["name"], it["type"])
+        # 능력치 버프는 id 마다 (한 룬이 같은 이름 다른 id 로 여러 효과를 건다 — 합계에서 다 더한다)
+        k = (row, it["buff"] if it["stats"] else it["name"], it["type"])
         old = best.get(k)
         if old is None:
             best[k] = it
@@ -116,7 +123,7 @@ def rows(buffs, table, me, now: float, cfg: dict, timers=(), field_ids: set | No
         if (left if left is not None else math.inf) > (old["left"] if old["left"] is not None else math.inf):
             it["stack"], it["order"] = old["stack"], min(old["order"], it["order"])
             best[k] = it
-    out = {"mine": [], "theirs": [], "debuffs": []}
+    out: dict[str, list] = {"mine": [], "theirs": [], "debuffs": []}
     for (row, _, _), it in sorted(best.items(), key=lambda x: (not x[1]["skill"], x[1]["order"], x[1]["type"] or "")):
         if cfg.get(row, True):   # 스킬 버프가 앞, 장판은 효과(in) 다음 유지 시간(time)
             out[row].append(it)
@@ -129,6 +136,11 @@ SIZES = (("mine", 1.0), ("theirs", THEIRS), ("debuffs", SMALL))
 def layout(data: dict[str, list[dict]], big: float, per: int) -> tuple[list[tuple[str, float, list[dict]]], float]:
     """그릴 줄 [(줄 이름, 칸 크기, 항목)] — 아래에서 위 차례. 한 줄이 per 칸을 넘으면 그 위로 이어 쌓는다. 그리고 전체 높이."""
     lines, h = [], 0.0
+    summ = data.get("summary") or []
+    n = max(2, per // 3)
+    for i in range(0, len(summ), n):   # 합계 줄이 맨 아래 (퀵슬롯 바로 위)
+        lines.append(("summary", big * SUM_K, summ[i:i + n]))
+        h += summary_height(big * SUM_K)
     for key, k in SIZES:
         items = data.get(key) or []
         s = big * k
@@ -139,14 +151,32 @@ def layout(data: dict[str, list[dict]], big: float, per: int) -> tuple[list[tupl
     return lines, h
 
 
+def summary_height(f: float) -> float:
+    return f * 2.0
+
+
 def line_height(s: float, items: list[dict]) -> float:
     return s + (20 if any(not it["skill"] for it in items) else 0) + s * GAP + s * 0.12   # 이름이 붙는 칸이 있으면 글자 몫
 
 
 def _item(e: dict, buff: int, left, dur, stack: int, caster, me, order: int, typ) -> dict:
+    summ = e.get("stats") if not e.get("skill_icon") and typ is None else None   # 합계 줄로 갈 것
     return {"buff": buff, "name": e.get("name"), "left": left, "dur": dur, "stack": stack,
             "theirs": caster is not None and caster != me, "kind": e.get("kind"),
-            "icon": e.get("skill_icon") or e.get("icon"), "skill": bool(e.get("skill_icon")), "order": order, "type": typ}
+            "icon": e.get("skill_icon") or e.get("icon"), "skill": bool(e.get("skill_icon")), "order": order, "type": typ,
+            "stats": summ, "fx": bool(e.get("stack_fx"))}
+
+
+def summarize(data: dict[str, list[dict]]) -> dict[str, list]:
+    """능력치 버프를 줄에서 빼서 'summary' [(능력치, 합, 단위)] 로 (숨김을 거른 뒤에 부른다)."""
+    summ = [it for v in data.values() for it in v if it.get("stats")]
+    out: dict[str, list] = {k: [it for it in v if not it.get("stats")] for k, v in data.items()}
+    out["summary"] = bstats.total((it["stats"], it["stack"], it["fx"]) for it in summ)
+    return out
+
+
+def stat_text(stat: str, parts: list[tuple[float, str]]) -> str:
+    return stat + " " + " ".join(f"{v:+g}{u}" for v, u in parts)
 
 
 def seconds(left: float | None) -> str:
@@ -182,6 +212,10 @@ class BuffWindow(QWidget):
         y = float(self.height())  # 아래에서 위로 쌓는다
         blink = int(time.monotonic() * 4) % 2 == 0
         for key, s, items in layout(self.data, self.size_px, self.per)[0]:
+            if key == "summary":
+                self._summary(p, y - summary_height(s), s, items)
+                y -= summary_height(s)
+                continue
             gap = s * GAP
             top = y - line_height(s, items) + gap + s * 0.12
             widths = [max(s, 74.0) if not it["skill"] else s for it in items]   # 이름이 붙는 칸은 넓게
@@ -240,6 +274,23 @@ class BuffWindow(QWidget):
             name = QFontMetricsF(f).elidedText(it["name"], Qt.ElideRight, cell)
             lr = QRectF(r.center().x() - cell / 2, r.bottom() + 1, cell, 16)
             self._outlined(p, name, lr, f, RED.lighter(130) if bad else QColor(235, 238, 245), Qt.AlignHCenter | Qt.AlignTop)
+
+    def _summary(self, p: QPainter, top: float, f: float, items: list[tuple]) -> None:
+        """합계 줄 한 줄 — 계열마다 어두운 알약 안에 '공격력 +25%', 좋아지면 초록 나빠지면 빨강."""
+        font = self._font(f)
+        fm = QFontMetricsF(font)
+        pad, gap, h = f * 0.55, f * 0.4, f * 1.5
+        texts = [stat_text(*it) for it in items]   # 같은 계열은 한 알약 ('공격력 +10% +500')
+        widths = [fm.horizontalAdvance(t) + pad * 2 for t in texts]
+        x = (self.width() - sum(widths) - gap * (len(items) - 1)) / 2
+        y = top + (summary_height(f) - h) / 2
+        for (stat, parts), t, w in zip(items, texts, widths):
+            r = QRectF(x, y, w, h)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(15, 17, 22, 170))
+            p.drawRoundedRect(r, h / 2, h / 2)
+            self._outlined(p, t, r, font, UP if bstats.good(stat, parts[0][0]) else DOWN, Qt.AlignCenter)
+            x += w + gap
 
     @staticmethod
     def _outlined(p: QPainter, text: str, r: QRectF, f: QFont, color: QColor, align) -> None:
@@ -370,6 +421,7 @@ class BuffOverlay(QObject):
                     hide = self.prefs.hidden(slot)
                     if hide:
                         data = {k: [i for i in v if i["name"] not in hide] for k, v in data.items()}
+                data = summarize(data)
         rect = _game_rect(self.title) if any(data.values()) else None
         if not rect:
             if self.win and self.win.isVisible():
