@@ -29,7 +29,7 @@ from .queue_overlay import _game_rect, to_logical
 
 log = logging.getLogger("mabi")
 
-DEFAULTS = {"on": True, "x": 50, "y": 90, "size": "m", "mine": True, "theirs": True, "debuffs": True, "forever": False}
+DEFAULTS = {"on": True, "x": 50, "y": 87, "size": "m", "mine": True, "theirs": True, "debuffs": True, "forever": False}
 CHOICES = {"size": ("s", "m", "l")}
 RANGES = {"x": (0, 100), "y": (0, 100)}
 FLAGS = ("on", "mine", "theirs", "debuffs", "forever")
