@@ -18,14 +18,15 @@ from .. import gamesheet as G
 
 log = logging.getLogger("mabi")
 
-FORMAT = 3
+FORMAT = 4
 HANGUL = re.compile("[가-힣]")
 SKILL_NAME = re.compile(r"[가-힣0-9A-Za-z :·'\-!?+()~.,%/]{1,30}")
 KINDS = ("Buff", "Debuff")
 BUFF_ICON = "UI/Sprites/BuffIcon/"
 SKILL_ICON = "Icons/CommonIcon/Skill_Icon_Battle/"
 FOOD_ICON = BUFF_ICON + "Buff_Food.png"   # 음식 버프 206개가 모두 이 그림 (food 표시)
-HIDDEN = ("비표시", "표시X", "비표기")
+# 게임이 안 띄우는 내부 버프 이름 조각 (시트 실측 2026-12-24: 표시안됨 434 · 표기안됨 32 · 더미_버프(표시X) 35 · 더미 버프 25 · 미표기 10 …)
+HIDDEN = ("비표시", "표시X", "비표기", "표시안됨", "표시 안됨", "표기안됨", "미표기", "표시하지", "더미")
 # 이름이 스킬과 다른 버프 → 스킬 이름 (직업마다 실측해 가며 늘린다)
 LINK: dict[str, str] = {
     "각성 종료": "밤의 축복",   # 밤의 축복(15초)이 끝나는 순간 붙는 10초짜리 (caps/fortress-1224)
