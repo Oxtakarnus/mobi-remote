@@ -389,6 +389,17 @@ def event_popup(bot, ctx, seen):
     return "새 이벤트 창 닫음"
 
 
+def away_reward(bot, ctx, seen):
+    """키우기 모드로 돌린 캐릭터에 들어가면 뜨는 '자리를 비운 사이에 캐릭터가 성장했습니다!' 창 → '확인'(Space).
+    옆 '추천 미션으로 이동'(A) 은 누르지 않는다. 창이 남으면 한 번 더 (2026-12-26 사용자 화면)."""
+    for _ in range(2):
+        bot.key("space")
+        bot.sleep(1.0, 1.4)
+        if not bot.exists(seen.hit.name):
+            break
+    return "키우기 보상 창 확인"
+
+
 # ---------------------------------------------------------------- 던전·사냥터 끝 (ctx.reward)
 
 def _again_text(bot, again: str):
@@ -740,7 +751,7 @@ def craft(bot, ctx, seen):
 
 # 어느 일이든 (기다리는 중에 끼어든 창 포함)
 BASE = {d.LOADING: loading, d.ATTENDANCE: attendance, d.FAREWELL: farewell, d.SCENE: scene, d.DIALOG: dialog,
-        d.CONFIRM: confirm, d.TOUCH: touch, d.DEAD: dead, d.STELLA: stella, d.NOTICE: notice, d.EVENT_POPUP: event_popup,
+        d.CONFIRM: confirm, d.TOUCH: touch, d.DEAD: dead, d.STELLA: stella, d.NOTICE: notice, d.EVENT_POPUP: event_popup, d.AWAY_REWARD: away_reward,
         d.NETWORK: network, d.SERVER_DOWN: server_down}
 # NPC 메뉴·전달·던전 창을 다루는 일 (ctx.menus — 아르바이트·정리). 기다리는 중의 정리는 메뉴를 누르지 않는다
 MENUS = {d.REPORT: menu_space, d.ACCEPT: menu_space, d.DELIVER: deliver, d.DUNGEON_WINDOW: dungeon_window}

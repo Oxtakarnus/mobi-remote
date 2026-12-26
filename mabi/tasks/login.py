@@ -12,6 +12,7 @@
 - '새로운 이벤트' 안내 창 → 닫기
 - '오늘의 스텔라 픽' → 아무 카드나 골라 '스텔라 픽' (Space)
 - 공지사항 웹 팝업 → ESC
+키우기 모드로 돌던 캐릭터는 '자리를 비운 사이에 캐릭터가 성장했습니다!' 보상 창 → '확인'(Space) (monitor away_reward).
 """
 import time
 
@@ -614,7 +615,7 @@ class _Login:
         bot, c, ui = self.bot, self.c, self.ui
         closers = [n for n in ui["popup_closers"] if bot.vision.has(n)]
         first = [c["stella_title"], c["notice_webview"], c["attendance_skip"], c["event_popup_close"],
-                 ui["scene_skip"]]  # 하루 첫 접속 화면
+                 c["away_reward"], ui["scene_skip"]]  # 하루 첫 접속 화면 · 키우기 보상 창
         # 출석 첫 대사처럼 아는 버튼이 하나도 없는 화면도 있다 → 로딩이 끝나 게임 안(CLI)이면 settle 로 넘긴다
         end = time.monotonic() + c["timeout"]
         while True:

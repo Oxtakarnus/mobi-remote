@@ -153,6 +153,7 @@ stella_title = "stella_pick_title"    # '오늘의 스텔라 픽' (하루 첫 �
 stella_card_xy = [957, 610]           # 가운데 카드
 stella_pick = "stella_pick_button"    # '스텔라 픽' 버튼 (Space)
 notice_webview = "notice_webview_tabs" # 공지사항 웹 팝업 아래 탭 (ESC 로 닫힘)
+away_reward = "away_reward_mission"   # 키우기 모드 '자리를 비운 사이에 … 성장했습니다!' 창의 '추천 미션으로 이동' 버튼 (표지만 — 누르는 건 '확인' Space)
 
 [daily_mission]
 title = "dm_title"
