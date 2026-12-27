@@ -57,7 +57,7 @@ class RowsTest(unittest.TestCase):
                 2: {"name": "작열", "kind": "Buff", "icon": "b.png"},
                 3: {"name": "오염", "kind": "Debuff", "icon": "c.png"},
                 4: {"name": "지휘관(비표시)", "kind": "Buff", "hidden": True},
-                5: {"name": "깨달음", "kind": "Buff", "icon": "d.png"},       # 영구·중첩 없음도 보인다 (기본은 전부)
+                5: {"name": "깨달음", "kind": "Buff", "icon": "d.png"},       # 영구·중첩 없는 특수 효과 → 안 그림
                 6: {"name": "침식", "kind": "Buff", "icon": "e.png"},         # 영구지만 중첩이 쌓임
                 7: {"name": "화신", "kind": "Buff", "skill_icon": "s/a.asset"}}  # 같은 이름 다른 id → 하나로
         table.get.side_effect = lambda b: info.get(b, {})
@@ -71,7 +71,7 @@ class RowsTest(unittest.TestCase):
         add(t, 7, 7, dur=5, stack=2)
         add(t, 8, 2, caster=OTHER)                      # 남이 건 작열 → 남의 것 칸
         r = B.rows(t.snapshot(), table, ME, t.live[1].at, B.clean({}))
-        self.assertEqual([i["name"] for i in r["mine"]], ["화신", "작열", "깨달음", "침식"])
+        self.assertEqual([i["name"] for i in r["mine"]], ["화신", "작열", "침식"])
         self.assertEqual(r["mine"][0]["stack"], 2)                # 내가 건 화신 (id 7)
         self.assertEqual([i["name"] for i in r["theirs"]], ["화신", "작열"])  # 파티원이 건 화신 (id 1)
         self.assertEqual([i["name"] for i in r["debuffs"]], ["오염"])
@@ -106,7 +106,8 @@ class RowsTest(unittest.TestCase):
         self.assertAlmostEqual(r.center().x(), 23)
 
     def test_summary_merges_stat_buffs(self):
-        """능력치만 오르내리는 버프는 아이콘 대신 합계 줄로 — 스킬 버프는 아이콘 그대로 (사용자 2026-12-24)."""
+        """능력치만 오르내리는 버프는 아이콘 대신 합계 줄로. 지속 시간 있는 스킬 버프·내게 걸린 디버프는 아이콘도 그리고,
+        합계는 걸린 것 전부 (사용자 2026-12-24·27)."""
         from gui_app import buff_overlay as B
         table = mock.Mock()
         info = {1: {"name": "밤의 축복", "kind": "Buff", "skill_icon": "s/a.asset", "stats": [["공격력", 15.0, "%"]]},
@@ -121,12 +122,26 @@ class RowsTest(unittest.TestCase):
         now = t.live[1].at
         d = B.summarize(B.rows(t.snapshot(), table, ME, now, B.clean({})))
         self.assertEqual([i["name"] for i in d["mine"]], ["밤의 축복"])
-        self.assertEqual(d["debuffs"], [])
-        self.assertEqual(d["summary"], [("공격력", [(12.5, "%"), (500.0, "")]), ("치명타 확률", [(3.0, "%")]),
+        self.assertEqual([i["name"] for i in d["debuffs"]], ["둔화"])
+        self.assertEqual(d["summary"], [("공격력", [(27.5, "%"), (500.0, "")]), ("치명타 확률", [(3.0, "%")]),
                                         ("이동 속도", [(-30.0, "%")])])   # 같은 이름 다른 id 도 다 더하고, 중첩 효과는 × 중첩
-        self.assertEqual(B.stat_text(*d["summary"][0]), "공격력 +12.5% +500")
+        self.assertEqual(B.stat_text(*d["summary"][0]), "공격력 +27.5% +500")
         lines, h = B.layout(d, 46, 12)
         self.assertEqual(lines[0][0], "summary")   # 맨 아래
+
+    def test_shown_rules(self):
+        """아이콘 규칙 (사용자 2026-12-27)."""
+        from gui_app import buff_overlay as B
+        sk, st = {"skill_icon": "s"}, {"stats": [["공격력", 1.0, "%"]]}
+        self.assertTrue(B.shown({"kind": "Debuff", **st}, None, 1, None))          # 내게 걸린 해로운 것은 늘
+        self.assertTrue(B.shown({**sk, **st}, 10.0, 1, None))                       # 지속 시간 있는 스킬 버프
+        self.assertFalse(B.shown({**sk, **st}, None, 1, None))                      # 영구 능력치 스킬 = 패시브
+        self.assertTrue(B.shown(sk, None, 1, None))                                 # 영구 특수 스킬 상태
+        self.assertTrue(B.shown(sk, None, 1, "in"))                                 # 장판
+        self.assertFalse(B.shown(st, 10.0, 1, None))                                # 룬 능력치 발동 → 합계로만
+        self.assertTrue(B.shown({}, 10.0, 1, None))                                 # 지속 시간 있는 특수 효과
+        self.assertTrue(B.shown({}, None, 40, None))                                # 중첩이 쌓이는 효과 (침식)
+        self.assertFalse(B.shown({}, None, 1, None))                                # 영구 특수 (궁극기 면역)
 
     def test_layout_wraps(self):
         """한 줄이 per 칸을 넘으면 위로 줄을 더 쌓는다 (사용자 2026-12-24)."""

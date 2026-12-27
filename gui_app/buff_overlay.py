@@ -12,7 +12,8 @@
 작업 큐 오버레이가 캡처 제외가 안 걸린 PC 에서 쓰는 것과 같다). 클릭은 통과하고 포커스를 가져가지 않는다.
 자리: 게임 퀵슬롯(가운데 아래) 바로 위 (사용자 2026-12-24). 줄은 아래에서 위로 — 내 것이 퀵슬롯 바로 위, 그 위에 남의 것·해로움.
 설정(settings.json 'buffOverlay'): on · x(가운데)·y(아래 끝, 게임 화면 %) · size(s/m/l) · mine · theirs · debuffs · per(한 줄 칸 수).
-그릴 버프는 기본이 전부다 — 빼고 싶은 것은 캐릭터마다 '버프' 탭에서 고른다 (buffs.prefs). 음식 버프는 아이콘으로 안 그리고
+무엇을 아이콘으로 그릴지는 규칙(shown — 내게 걸린 해로운 것, 지속 시간 있는 스킬 버프 …)으로 정하고, 그래도 거슬리는
+것만 '버프' 탭에서 이름으로 뺀다 (buffs.prefs, 캐릭터 공용 — 사용자 2026-12-27). 음식 버프는 아이콘으로 안 그리고
 능력치만 합계 줄에 더한다 (사용자 2026-12-27: 표시를 고를 거리도 아니다).
 아이콘은 원래 비율 그대로 칸 안에 맞춘다 (게임 버프 그림은 세로로 길다).
 한 줄이 per 칸을 넘으면 그 위로 줄을 더 쌓는다 (layout).
@@ -30,7 +31,6 @@ from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QWidget
 
-from mabi import profile as prof
 from mabi import screen as scr
 from mabi.buffs import stats as bstats
 from mabi.buffs.prefs import BuffPrefs
@@ -85,22 +85,41 @@ def field_timers(buffs, timers, table, me, now: float) -> dict[tuple, tuple[floa
     return out
 
 
-def rows(buffs, table, me, now: float, cfg: dict, timers=(), field_ids: set | None = None) -> dict[str, list[dict]]:
-    """그릴 것 {mine, theirs, debuffs}: 항목 {buff, name, icon, skill, left, dur, stack, theirs, type}.
-      mine    내가 건 이로운 버프 (스킬·룬 효과 — 건 쪽 칸이 나)
-      theirs  남이 건 이로운 버프 (파티원 스킬 등 — 사용자 2026-12-24: 내 것과 칸을 나눠 달라)
-      debuffs 해로운 것 (누가 걸었든)
-    장판형은 두 칸으로 (사용자 2026-12-24, 테두리 색으로 구분): type "in" = 장판 안에 있어 효과를 받는 중(영구 버프, 숫자 없음,
-    나가면 사라짐) · "time" = 장판 유지 시간(건 사람의 시간 버프 — 곧 꺼지면 빠질 때를 잰다). 남이 건 장판은 내가 안에
-    있을 때만 유지 시간 칸을 만든다. 유지 시간 버프 id 는 field_ids 에 모은다 (장판 밖에서도 알아보게).
-    같은 칸·같은 type 에서 이름이 같으면 하나로 — 남은 시간이 가장 긴 것, 중첩은 큰 쪽 (같은 버프가 여러 개체·여러 id 로
-    붙는다: 신념의 등불 영구 8개, 기세·벽력타 id 둘). 게임 내부 버프(hidden) 말고는 다 — 빼는 것은 캐릭터별 고르기로."""
+def shown(e: dict, left, stack: int, typ) -> bool:
+    """아이콘으로 그리나 (사용자 2026-12-27 — 하나하나 고르지 않고 규칙으로):
+      내게 걸린 해로운 것은 늘 · 장판은 늘
+      스킬·시즌 스킬 버프는 지속 시간이 있으면 (켜진 때·꺼질 때를 본다). 영구인데 능력치뿐이면 패시브 — 합계 줄로만
+      그 밖(룬·장비·던전 효과)은 능력치뿐이면 합계 줄로만. 아니면 지속 시간이 있거나 중첩이 쌓일 때 (침식)
+    영구 특수 효과인데 중첩도 없으면(궁극기 면역 등) 안 그린다."""
+    if e.get("kind") == "Debuff" or typ:
+        return True
+    if e.get("skill_icon"):
+        return left is not None or not e.get("stats")
+    return not e.get("stats") and (left is not None or stack > 1)
+
+
+def rows(buffs, table, me, now: float, cfg: dict, timers=(), field_ids: set | None = None) -> dict[str, list]:
+    """그릴 것 {mine, theirs, debuffs, _stats}: 아이콘 항목 {buff, name, icon, skill, left, dur, stack, theirs, type}.
+      mine    내가 건 이로운 버프 · theirs 남이 건 이로운 버프 · debuffs 내게 걸린 해로운 것 (누가 걸었든)
+      _stats  능력치 줄 [(stats, 중첩, stack_fx)] — 걸린 능력치 버프 전부 (아이콘으로도 그리는 것 포함, summarize 가 합계로)
+    무엇을 아이콘으로 그릴지는 shown. 장판형은 두 칸 (사용자 2026-12-24, 테두리 색): type "in" = 장판 안(효과 받는 중,
+    영구, 숫자 없음) · "time" = 장판 유지 시간(건 사람의 시간 버프). 남이 건 장판은 내가 안에 있을 때만 유지 시간 칸을
+    만든다. 유지 시간 버프 id 는 field_ids 에 모은다.
+    아이콘은 같은 칸·같은 type 에서 이름이 같으면 하나로 — 남은 시간이 가장 긴 것, 중첩은 큰 쪽 (신념의 등불 영구 8개,
+    기세·벽력타 id 둘). 능력치는 id 마다 하나 (한 룬이 같은 이름 다른 id 로 여러 효과 — 다 더한다)."""
     field_ids = set(FIELD_TIME_IDS) if field_ids is None else field_ids
     fields = field_timers(buffs, timers, table, me, now)
     items: list[dict] = []
+    stat_of: dict[int, tuple] = {}
     for b in buffs:
         e = table.get(b.buff) if table else {}
-        if not e.get("name") or e.get("hidden") or (e.get("food") and not e.get("stats")):  # 음식은 능력치 합계로만
+        if not e.get("name") or e.get("hidden"):
+            continue
+        if e.get("stats"):
+            old = stat_of.get(b.buff)
+            if old is None or b.stack > old[1]:
+                stat_of[b.buff] = (e["stats"], b.stack, bool(e.get("stack_fx")))
+        if e.get("food"):   # 음식은 능력치 합계로만
             continue
         left, f, typ = b.left(now), fields.get((b.caster, e["name"])), None
         if left is None and f:
@@ -110,12 +129,12 @@ def rows(buffs, table, me, now: float, cfg: dict, timers=(), field_ids: set | No
                 items.append(_item(table.get(f[2]) or e, f[2], f[0], f[1], 1, b.caster, me, b.order, "time"))
         elif left is not None and b.buff in field_ids:
             typ = "time"
-        items.append(_item(e, b.buff, left, b.dur, b.stack, b.caster, me, b.order, typ))
+        if shown(e, left, b.stack, typ):
+            items.append(_item(e, b.buff, left, b.dur, b.stack, b.caster, me, b.order, typ))
     best: dict[tuple, dict] = {}
     for it in items:
         row = "debuffs" if it["kind"] == "Debuff" else "theirs" if it["theirs"] else "mine"
-        # 능력치 버프는 id 마다 (한 룬이 같은 이름 다른 id 로 여러 효과를 건다 — 합계에서 다 더한다)
-        k = (row, it["buff"] if it["stats"] else it["name"], it["type"])
+        k = (row, it["name"], it["type"])
         old = best.get(k)
         if old is None:
             best[k] = it
@@ -129,6 +148,7 @@ def rows(buffs, table, me, now: float, cfg: dict, timers=(), field_ids: set | No
     for (row, _, _), it in sorted(best.items(), key=lambda x: (not x[1]["skill"], x[1]["order"], x[1]["type"] or "")):
         if cfg.get(row, True):   # 스킬 버프가 앞, 장판은 효과(in) 다음 유지 시간(time)
             out[row].append(it)
+    out["_stats"] = list(stat_of.values())
     return out
 
 
@@ -138,11 +158,10 @@ SIZES = (("mine", 1.0), ("theirs", THEIRS), ("debuffs", SMALL))
 def layout(data: dict[str, list[dict]], big: float, per: int) -> tuple[list[tuple[str, float, list[dict]]], float]:
     """그릴 줄 [(줄 이름, 칸 크기, 항목)] — 아래에서 위 차례. 한 줄이 per 칸을 넘으면 그 위로 이어 쌓는다. 그리고 전체 높이."""
     lines, h = [], 0.0
-    summ = data.get("summary") or []
-    n = max(2, per // 3)
-    for i in range(0, len(summ), n):   # 합계 줄이 맨 아래 (퀵슬롯 바로 위)
-        lines.append(("summary", big * SUM_K, summ[i:i + n]))
-        h += summary_height(big * SUM_K)
+    f = big * SUM_K
+    for chunk in wrap_summary(data.get("summary") or [], f, per * big * (1 + GAP)):   # 합계 줄이 맨 아래 (퀵슬롯 바로 위)
+        lines.append(("summary", f, chunk))
+        h += summary_height(f)
     for key, k in SIZES:
         items = data.get(key) or []
         s = big * k
@@ -151,6 +170,24 @@ def layout(data: dict[str, list[dict]], big: float, per: int) -> tuple[list[tupl
             lines.append((key, s, chunk))
             h += line_height(s, chunk)
     return lines, h
+
+
+def chip_width(text: str, f: float) -> float:
+    """합계 알약 폭 어림 (한글은 글자 크기만큼, 숫자·기호는 0.6배) — 줄 나누기용. 그리기는 실제 글자 폭으로 한다."""
+    return sum(f if ord(c) > 0x2000 else f * 0.6 for c in text) + f * 1.1 + f * 0.4
+
+
+def wrap_summary(items: list, f: float, width: float) -> list[list]:
+    """합계 알약을 폭 width 안에 들게 줄로 나눈다 (아이콘 줄 per 칸 폭과 같게)."""
+    out, cur, w = [], [], 0.0
+    for it in items:
+        cw = chip_width(stat_text(*it), f)
+        if cur and w + cw > width:
+            out.append(cur)
+            cur, w = [], 0.0
+        cur.append(it)
+        w += cw
+    return out + ([cur] if cur else [])
 
 
 def summary_height(f: float) -> float:
@@ -162,18 +199,15 @@ def line_height(s: float, items: list[dict]) -> float:
 
 
 def _item(e: dict, buff: int, left, dur, stack: int, caster, me, order: int, typ) -> dict:
-    summ = e.get("stats") if not e.get("skill_icon") and typ is None else None   # 합계 줄로 갈 것
     return {"buff": buff, "name": e.get("name"), "left": left, "dur": dur, "stack": stack,
             "theirs": caster is not None and caster != me, "kind": e.get("kind"),
-            "icon": e.get("skill_icon") or e.get("icon"), "skill": bool(e.get("skill_icon")), "order": order, "type": typ,
-            "stats": summ, "fx": bool(e.get("stack_fx"))}
+            "icon": e.get("skill_icon") or e.get("icon"), "skill": bool(e.get("skill_icon")), "order": order, "type": typ}
 
 
-def summarize(data: dict[str, list[dict]]) -> dict[str, list]:
-    """능력치 버프를 줄에서 빼서 'summary' [(능력치, 합, 단위)] 로 (숨김을 거른 뒤에 부른다)."""
-    summ = [it for v in data.values() for it in v if it.get("stats")]
-    out: dict[str, list] = {k: [it for it in v if not it.get("stats")] for k, v in data.items()}
-    out["summary"] = bstats.total((it["stats"], it["stack"], it["fx"]) for it in summ)
+def summarize(data: dict[str, list]) -> dict[str, list]:
+    """rows 의 _stats 를 'summary' [(능력치, [(합, 단위)])] 로 바꾼다. 합계는 숨김과 상관없이 걸린 것 전부."""
+    out = {k: v for k, v in data.items() if k != "_stats"}
+    out["summary"] = bstats.total(data.get("_stats") or ())
     return out
 
 
@@ -335,8 +369,7 @@ class BuffOverlay(QObject):
         self.cfg = clean(cfg)
         self.paths = paths
         self.field_ids: set[int] = set(FIELD_TIME_IDS)   # 장판 유지 시간 버프 id (보면서 늘어난다)
-        self.prefs = BuffPrefs(paths.data)   # 캐릭터별 숨긴 버프·본 버프 (리모콘 '버프' 탭이 고른다)
-        self._names: tuple[float, dict[str, int]] = (-1e9, {})
+        self.prefs = BuffPrefs(paths.data)   # 뺄 버프·본 버프 (리모콘 '버프' 탭이 고른다, 캐릭터 공용)
         self.win: BuffWindow | None = None
         self.table = None
         self.icons = None
@@ -398,25 +431,6 @@ class BuffOverlay(QObject):
             m = packet_monitor.shared(self.paths.logs)
         return m
 
-    def slot_of(self, name: str | None) -> int | None:
-        """패킷 캐릭터 이름 → profile 슬롯 (60초마다 다시 읽는다). 모르면 None — 그땐 고르기 없이 다 그린다."""
-        if not name:
-            return None
-        at, names = self._names
-        if time.monotonic() - at > 60:
-            try:
-                names = {c["name"]: int(c["slot"]) for c in prof.chars(self.paths) if c.get("name")}
-            except Exception as e:  # noqa: BLE001
-                log.debug("버프 오버레이: 캐릭터 목록을 못 읽음 (%s)", e)
-                names = {}
-            self._names = (time.monotonic(), names)
-        return names.get(name)
-
-    def current_slot(self) -> int | None:
-        from mabi import packet_monitor
-        m = packet_monitor.current()
-        return self.slot_of(m.state.my_name) if m is not None else None
-
     def refresh(self) -> None:
         data = {}
         if self.cfg["on"]:
@@ -426,14 +440,12 @@ class BuffOverlay(QObject):
                 now = time.monotonic()
                 data = summarize(rows(m.buffs.snapshot(now), self.table, m.buffs.me, now, self.cfg,
                                       m.buffs.caster_timers(now), self.field_ids))
-                slot = self.slot_of(m.state.my_name)
-                if slot is not None:   # 합계 줄(능력치 버프)은 고를 거리가 아니다 — 아이콘 줄만 본 목록·숨김에
-                    icons = {k: v for k, v in data.items() if k != "summary"}
-                    self.prefs.see(slot, icons)
-                    hide = self.prefs.hidden(slot)
-                    if hide:
-                        data = {**{k: [i for i in v if i["name"] not in hide] for k, v in icons.items()},
-                                "summary": data["summary"]}
+                icons = {k: v for k, v in data.items() if k != "summary"}   # 합계 줄은 숨기기 대상이 아니다
+                self.prefs.see(icons)
+                hide = self.prefs.hidden()
+                if hide:
+                    data = {**{k: [i for i in v if i["name"] not in hide] for k, v in icons.items()},
+                            "summary": data["summary"]}
         rect = _game_rect(self.title) if any(data.values()) else None
         if not rect:
             if self.win and self.win.isVisible():

@@ -7,7 +7,7 @@ Buff 시트 (2026-12-24 실측, 필드 이름은 데이터에 없다 — researc
 'Icons/CommonIcon/Skill_Icon_Battle/…asset' 을 skill_icon 으로. 진언 등 이름이 다른 것은 LINK 표로 잇는다.
 hidden: 이름에 '비표시'·'표시X'·'비표기' — 게임도 안 보여 주는 내부 버프로 본다 (가정).
 stats·stack_fx: 순수 능력치 버프의 [[능력치, 값, 단위]] — 오버레이 합계 줄 (mabi.buffs.stats).
-desc·party·job: 스킬 버프의 설명 · 파티 시너지 묶음 · 직업(스킬 아이콘 경로 앞머리로 어림, JOB) — '버프' 탭 고르기 목록 (catalog).
+desc·party·job: 스킬 버프의 설명 · 파티 시너지 묶음 · 직업(스킬 아이콘 경로 앞머리로 어림, JOB) — '버프' 탭 칸 설명.
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ LINK: dict[str, str] = {
 # (S2_Common_Slot02_Awakening) — 이름 "각성" 으로는 법사 각성 아이콘이 붙는다.
 LINK_ID: dict[int, str] = {777034889: "밤의 축복"}
 # 스킬 아이콘 경로 앞머리 → 직업 (스킬 이름으로 어림, 2026-12-27). 몬스터·이벤트가 같이 쓰는 그림(Ect·MonsterCommon·
-# WinterEvent·SwordAttack·ArrowAttack)은 없다 — 그 버프는 고르기 목록에 안 넣는다 (오버레이엔 그대로 그린다).
+# WinterEvent·SwordAttack·ArrowAttack)은 없다.
 JOB = {
     "ExpertWarrior": "전사", "GreatSwordWarrior": "대검전사", "SwordMaster": "검술사", "Knight": "기사",
     "ExpertArcher": "궁수", "NoviceArcher": "궁수", "LongBowMan": "장궁병", "Arbalist": "석궁사수",
@@ -114,47 +114,9 @@ def build(sh: G.Sheets) -> dict[str, dict]:
     return out
 
 
-def catalog(data: dict[str, dict]) -> dict[str, dict]:
-    """'버프' 탭 고르기 목록 {이름: {row, job, desc, icon}} — 직업 스킬·시즌 스킬 버프 전부 (본 적 없어도).
-    row: 해로움(Debuff 만) · theirs(파티 시너지 묶음) · mine. 같은 이름 id 여럿은 하나로 (고르기가 이름 단위)."""
-    out: dict[str, dict] = {}
-    for e in data.values():
-        name = e.get("name")
-        if not name or not e.get("job") or e.get("hidden") or e.get("food"):
-            continue
-        c = out.setdefault(name, {"job": e["job"], "icon": e["skill_icon"], "kinds": set(), "party": False, "descs": {}})
-        kind = e.get("kind")
-        c["kinds"].add(kind)
-        c["party"] |= bool(e.get("party")) and kind != "Debuff"
-        d = e.get("desc") or ""
-        if len(d) > len(c["descs"].get(kind, "")):   # 가장 긴 설명 (레벨마다 행이 다르다)
-            c["descs"][kind] = d
-    for c in out.values():
-        kinds, party, descs = c.pop("kinds"), c.pop("party"), c.pop("descs")
-        c["row"] = "debuffs" if kinds == {"Debuff"} else "theirs" if party else "mine"
-        c["desc"] = descs.get("Debuff" if c["row"] == "debuffs" else "Buff") or next(iter(descs.values()), "")
-    return out
-
-
 class Table:
     def __init__(self, data: dict[str, dict]):
         self.data = data
-        self._catalog: dict[str, dict] | None = None
-        self._names: dict[str, list[dict]] | None = None
-
-    def catalog(self) -> dict[str, dict]:
-        if self._catalog is None:
-            self._catalog = catalog(self.data)
-        return self._catalog
-
-    def by_name(self, name: str) -> list[dict]:
-        if self._names is None:
-            names: dict[str, list[dict]] = {}
-            for e in self.data.values():
-                if e.get("name"):
-                    names.setdefault(e["name"], []).append(e)
-            self._names = names
-        return self._names.get(name, [])
 
     def get(self, buff: int) -> dict:
         return self.data.get(str(buff)) or {}

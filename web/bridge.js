@@ -131,7 +131,7 @@
       onEvent: (cb) => on('mm:daily', cb),
       onLog: (cb) => on('mm:daily-log', cb),
     },
-    // 버프 오버레이·캐릭터별 버프 고르기 (gui_app/buff_api.py)
+    // 버프 오버레이 설정·뺄 버프 (gui_app/buff_api.py)
     buff: { state: c('buff.state'), list: c('buff.list'), hide: c('buff.hide'), cfg: c('cfg.buff_overlay') },
     chars: {
       list: c('chars.list'), save: c('chars.save'), nameNow: c('chars.nameNow'),

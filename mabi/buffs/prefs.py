@@ -1,10 +1,11 @@
-"""캐릭터별 버프 고르기 — 데이터 폴더 buff_prefs.json (로컬 전용, 저장소·배포본에 안 넣는다).
+"""버프 오버레이에서 뺄 버프 — 데이터 폴더 buff_prefs.json (로컬 전용, 저장소·배포본에 안 넣는다).
 
-{"slots": {"<슬롯>": {"hide": [이름, …], "seen": {이름: {"icon", "kind", "skill", "row", "day", "src"}}}}}
+{"hide": [이름, …], "seen": {이름: {"icon", "kind", "row", "buff", "day"}}}
 
-- 이름으로 고른다. 오버레이가 같은 이름을 한 칸으로 합치고, 같은 버프가 id 여럿으로 온다 (기세·벽력타 id 둘).
-- seen 은 오버레이가 이 캐릭터에서 아이콘으로 그린 것. '버프' 탭이 표에 없는 특수 버프(룬 발동 등)를 목록에 더하는 데 쓴다.
-- row 는 그 버프가 마지막으로 들어간 줄 (mine·theirs·debuffs). 화면이 줄별로 묶는 데만 쓴다.
+- 무엇을 그릴지는 규칙(gui_app.buff_overlay.shown)이 정한다. 여기는 그래도 거슬리는 것을 이름으로 빼는 예외 목록 하나.
+  캐릭터 공용이다 (사용자 2026-12-27 — 무기만 바꾸면 직업이 바뀌어 캐릭터별 목록은 관리가 안 된다).
+- seen 은 오버레이가 아이콘으로 그린 적 있는 것 — '버프' 탭이 고를 목록으로 보여 준다.
+- 예전 꼴(slots 별 hide·seen, 2026-12-24~27)은 읽을 때 합친다. 스카우터 기록으로 채운 것(src "scouter")은 버린다.
 오버레이(화면 스레드)와 리모콘 API(작업 스레드)가 같이 부른다.
 """
 from __future__ import annotations
@@ -20,7 +21,23 @@ log = logging.getLogger("mabi")
 
 FILE = "buff_prefs.json"
 SAVE_EVERY = 10.0   # 본 목록이 바뀌어도 이 초에 한 번만 쓴다
-KEEP = ("icon", "kind", "skill", "row")
+KEEP = ("icon", "kind", "row", "buff")
+
+
+def _migrate(doc: dict) -> dict:
+    hide = set(doc.get("hide") or [])
+    seen = dict(doc["seen"]) if isinstance(doc.get("seen"), dict) else {}
+    slots = doc.get("slots") if isinstance(doc.get("slots"), dict) else {}
+    for s in slots.values():
+        if not isinstance(s, dict):
+            continue
+        hide |= set(s.get("hide") or [])
+        for k, v in (s.get("seen") or {}).items():
+            if not isinstance(v, dict) or v.get("src") == "scouter":
+                continue
+            if k not in seen or (v.get("day") or "") > (seen[k].get("day") or ""):
+                seen[k] = v
+    return {"hide": sorted(hide), "seen": seen}
 
 
 class BuffPrefs:
@@ -36,53 +53,41 @@ class BuffPrefs:
         except Exception as e:  # noqa: BLE001 — 깨진 파일이면 새로 시작 (고른 것만 잃는다)
             log.warning("버프 고르기 파일을 못 읽음 (%s) — 새로 시작", e)
             doc = {}
-        self.doc = {"slots": doc.get("slots") if isinstance(doc.get("slots"), dict) else {}}
-        for s in self.doc["slots"].values():   # 예전 스카우터 기록으로 채운 것은 버린다 (목록은 이제 버프 표에서, 2026-12-27)
-            if isinstance(s, dict) and isinstance(s.get("seen"), dict):
-                s["seen"] = {k: v for k, v in s["seen"].items() if not (isinstance(v, dict) and v.get("src") == "scouter")}
+        self.doc = _migrate(doc if isinstance(doc, dict) else {})
 
-    def _slot(self, slot) -> dict:
-        s = self.doc["slots"].setdefault(str(slot), {})
-        s.setdefault("hide", [])
-        s.setdefault("seen", {})
-        return s
-
-    def hidden(self, slot) -> frozenset[str]:
+    def hidden(self) -> frozenset[str]:
         with self._lock:
-            s = self.doc["slots"].get(str(slot))
-            return frozenset(s.get("hide", ())) if s else frozenset()
+            return frozenset(self.doc["hide"])
 
-    def set_hidden(self, slot, names, hide: bool) -> list[str]:
+    def set_hidden(self, names, hide: bool) -> list[str]:
         with self._lock:
-            s = self._slot(slot)
-            cur = set(s["hide"])
+            cur = set(self.doc["hide"])
             cur = cur | set(names) if hide else cur - set(names)
-            s["hide"] = sorted(cur)
+            self.doc["hide"] = sorted(cur)
             self._save()
-            return list(s["hide"])
+            return list(self.doc["hide"])
 
-    def see(self, slot, data: dict[str, list[dict]]) -> None:
-        """오버레이가 그린 줄들 {row: [항목]} 을 본 목록에 더한다. 새 이름·줄 바뀜만 저장 거리."""
+    def see(self, data: dict[str, list[dict]]) -> None:
+        """오버레이가 그린 아이콘 줄들 {row: [항목]} 을 본 목록에 더한다. 새 이름·줄 바뀜·날 바뀜만 저장 거리."""
         today = date.today().isoformat()
         with self._lock:
-            seen = self._slot(slot)["seen"]
+            seen = self.doc["seen"]
             for row, items in data.items():
                 for it in items:
                     name = it.get("name")
                     if not name:
                         continue
-                    new = {"icon": it.get("icon"), "kind": it.get("kind"), "skill": bool(it.get("skill")), "row": row}
+                    new = {"icon": it.get("icon"), "kind": it.get("kind"), "row": row, "buff": it.get("buff")}
                     old = seen.get(name)
                     if old is None or any(old.get(k) != new[k] for k in KEEP) or old.get("day") != today:
-                        seen[name] = {**new, "day": today, "src": "seen"}
+                        seen[name] = {**new, "day": today}
                         self._dirty = True
             if self._dirty and time.monotonic() - self._saved > SAVE_EVERY:
                 self._save()
 
-    def seen(self, slot) -> dict[str, dict]:
+    def seen(self) -> dict[str, dict]:
         with self._lock:
-            s = self.doc["slots"].get(str(slot))
-            return {k: dict(v) for k, v in (s or {}).get("seen", {}).items()}
+            return {k: dict(v) for k, v in self.doc["seen"].items()}
 
     def flush(self) -> None:
         with self._lock:
