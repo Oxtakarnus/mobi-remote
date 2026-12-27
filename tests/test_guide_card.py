@@ -1,6 +1,7 @@
 """콘텐츠 가이드에서 콘텐츠로 가기 (mabi.tasks.guide) — 위쪽 달성 칸의 글자가 먼저, 안 되면 카드 (뒤쪽 카드는 목록을 내려가며)."""
 import types
 import unittest
+from pathlib import Path as _P
 from unittest import mock
 
 import numpy as np
@@ -16,6 +17,8 @@ class FakeBot:
         self.pos = 0
         self.clicked, self.mained = [], 0
         self.ui = {"guide_go": "guide_go"}
+        self.log = mock.Mock()
+        self.snapshot = mock.Mock(return_value=_P("guide_card.png"))
 
     def scroll(self, x, y, notches):
         if notches < 0:

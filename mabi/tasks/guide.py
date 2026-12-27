@@ -120,6 +120,8 @@ def open_guide_card(bot: Bot, card: str, opened: bool = False, weekly: bool = Fa
             if go:  # 제목만 보이고 버튼이 아래로 잘렸으면 더 내려서
                 bot.click(go[0])
                 return True
+        # 닫기 전에 남긴다 — 닫은 뒤 스샷엔 가이드가 없어 왜 못 찾았는지 알 수 없었다 (2026-12-28 뱅가드)
+        bot.log.info(f"콘텐츠 가이드에서 '{card}' 카드를 못 찾음 → {bot.snapshot('guide_card').name}")
         bot.to_main()
         return False
     title = _wait_card(bot, card)
