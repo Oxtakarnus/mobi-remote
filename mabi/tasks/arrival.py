@@ -6,10 +6,13 @@ from typing import Callable
 from .. import gamedata as gd, keys
 from ..bot import Bot
 from ..exceptions import CannotProceed, NotSeen, StepTimeout
+from .space import dungeon_state
 
 
 # 자동 이동이 끝난 뒤 도착 화면(던전 창 등)이 뜰 때까지 기다리는 상한 (초). 빠른 이동 뒤 걸어서 들어가는 시간까지 넉넉히
 ARRIVE_GRACE = 45
+# travel(dungeon=True) 가 도착 화면 대신 돌려주는 값 — 던전 창 없이 게임이 바로 던전에 넣었다
+ENTERED = "entered"
 
 
 class Stopped:
@@ -54,8 +57,10 @@ def travel_started(bot: Bot, within: float) -> bool | None:
     return moved
 
 
-def travel(bot: Bot, arrive: list[str], timeout: float) -> None:
-    """'진행하기' 등으로 시작된 자동 이동이 끝나 arrive 중 하나가 보일 때까지 대기.
+def travel(bot: Bot, arrive: list[str], timeout: float, dungeon: bool = False):
+    """'진행하기' 등으로 시작된 자동 이동이 끝나 arrive 중 하나가 보일 때까지 대기 → 찾은 것.
+    dungeon: 던전 입구로 가는 이동 — 던전 창 없이 던전 상태가 들어감·진행 중·클리어가 되면 ENTERED.
+    요일 던전에서 빠른 이동 직후 게임이 창 없이 바로 넣어 30초 만에 깼는데, 창만 기다리다 막힘으로 끝났다 (2026-12-28).
     빠른 이동은 반사(monitor.reflex)가 한다."""
     # 패킷: 자동 이동 시작이 오면 바로 (빠른 이동 가능 여부도 같이 온다). 모르면 예전처럼 2~3초 뒤 CLI 로
     moved = bot.wait_packet(lambda s: s.traveling, 5, since=bot.input_mark) is True  # 진행하기를 누른 뒤 이동이 시작됐나
@@ -74,6 +79,9 @@ def travel(bot: Bot, arrive: list[str], timeout: float) -> None:
         except StepTimeout:
             if time.monotonic() >= end:
                 raise
+        if dungeon and dungeon_state(bot) in ("Entering", "InProgress", "Cleared"):
+            bot.log.info("던전 창 없이 바로 던전에 들어감 → 던전 진행으로")
+            return ENTERED
         going = bool(bot.auto_traveling() or bot.map_loading())
         moved = moved or going
         if moved and stopped.see(not going):

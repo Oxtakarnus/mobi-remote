@@ -95,3 +95,59 @@ class BoardTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class _TravelBot:
+    """travel 이 부르는 것만 — 도착 화면은 끝내 안 뜬다."""
+    input_mark = 0
+
+    def __init__(self):
+        self.log = mock.Mock()
+
+    def wait_packet(self, pred, timeout, since=None):
+        return True
+
+    def sleep(self, *a):
+        pass
+
+    def wait_any(self, names, timeout, interval):
+        from mabi.exceptions import StepTimeout
+        raise StepTimeout("안 보임")
+
+    def auto_traveling(self):
+        return False
+
+    def map_loading(self):
+        return False
+
+
+class EnteredWithoutWindowTest(unittest.TestCase):
+    """빠른 이동 직후 게임이 던전 창 없이 바로 던전에 넣은 경우 (2026-12-28)."""
+
+    def test_travel_returns_entered(self):
+        from mabi.tasks import arrival
+        with mock.patch.object(arrival, "dungeon_state", lambda bot: "InProgress"):
+            self.assertEqual(arrival.travel(_TravelBot(), ["tab"], 60, dungeon=True), arrival.ENTERED)
+
+    def test_travel_without_flag_ignores_dungeon(self):
+        from mabi.tasks import arrival
+        from mabi.exceptions import StepTimeout
+        with mock.patch.object(arrival, "dungeon_state", lambda bot: "InProgress"), \
+                mock.patch.object(arrival, "ARRIVE_GRACE", -1):
+            with self.assertRaises(StepTimeout):
+                arrival.travel(_TravelBot(), ["tab"], 60)
+
+    def test_weekday_plays_dungeon(self):
+        bot = mock.Mock()
+        bot.packets.ok = False
+        cfg = {"weekday_dungeon": {"achieved": "x", "dungeon_tab": "tab", "travel_timeout": 60,
+                                   "clear_timeout": 300, "extra_loot": 3}}
+        bot.cfg = {"arbeit": {"dialog_log": "log"}}
+        bot.ui = {"dialog_skip": "skip"}
+        with mock.patch.object(weekday, "growth_done", lambda *a: False), \
+                mock.patch.object(weekday, "click_card", lambda *a: None), \
+                mock.patch.object(weekday, "travel", lambda *a, **k: weekday.ENTERED), \
+                mock.patch.object(weekday, "play_dungeon", return_value="clear") as play:
+            self.assertEqual(weekday._task(bot, cfg), "요일 던전 clear")
+        play.assert_called_once_with(bot, 300, 3)
+        self.assertTrue(bot.verified)

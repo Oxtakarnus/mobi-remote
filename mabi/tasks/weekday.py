@@ -15,8 +15,8 @@ from .. import situation
 from ..bot import Bot
 from ..exceptions import NotSeen, StepTimeout
 from . import dialogue
-from .arrival import travel
-from .dungeon import enter_from_dungeon_window
+from .arrival import ENTERED, travel
+from .dungeon import enter_from_dungeon_window, play_dungeon
 from .guide import daily_achieved, GROWTH, growth_done
 from .questwin import open_arbeit_tab, questwin_buttons
 from .steps import with_retries
@@ -137,9 +137,15 @@ def _task(bot: Bot, cfg: dict) -> str:
             bot.step("travel", "요일 던전 입구로 이동")
             # 평일·이미 고른 일요일은 던전 창, 아직 안 고른 일요일은 임무 게시판 대화가 열린다.
             # 이동은 travel 이 빠른 이동(T)을 누를 수 있으면 누른다
-            return travel(bot, arrive=[c["dungeon_tab"]] + ([] if chosen else talk), timeout=c["travel_timeout"])
+            return travel(bot, arrive=[c["dungeon_tab"]] + ([] if chosen else talk), timeout=c["travel_timeout"],
+                          dungeon=True)
 
         m = with_retries(bot, "요일 던전 입구로 가기", go)
+        if m == ENTERED:  # 창 없이 바로 던전에 들어감 — 입장 버튼을 누른 뒤와 같다
+            bot.step("in_dungeon", "던전 진행 중 (창 없이 바로 들어감)")
+            result = play_dungeon(bot, c["clear_timeout"], c["extra_loot"])
+            bot.verified = result == "clear"
+            return f"요일 던전{f'({chosen})' if chosen else ''} {result}"
         if m.name == c["dungeon_tab"]:
             result = enter_from_dungeon_window(bot, c["clear_timeout"], c["extra_loot"])
             bot.verified = result == "clear"  # 던전 클리어(패킷·CLI 상태 Cleared)가 곧 완료 — 가이드를 다시 열지 않는다

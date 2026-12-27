@@ -272,7 +272,8 @@ def wait_entered(bot: Bot) -> str | None:
     """'입장하기' 뒤 던전이 진행 중이 될 때까지. "InProgress", 모르면 None (화면으로 판단할 것), 못 들어갔으면 StepTimeout.
     진행 신호를 못 봤어도 던전 맵에 와 있으면 들어간 것으로 본다 — 입장하며 비용(은동전·공물·날개)을 냈을 수 있고, 오류로
     끝내면 정리가 던전에서 나가 버린다 (판정 점검 2026-11-16)."""
-    entered = wait_dungeon(bot, lambda s: s == "InProgress", bot.cfg["timing"]["loading"], interval=2)
+    # 이미 깬 상태(Cleared)도 들어간 것 — 창 없이 바로 들어간 던전을 이동 대기 뒤에 이어받을 때 (arrival.ENTERED)
+    entered = wait_dungeon(bot, lambda s: s in ("InProgress", "Cleared"), bot.cfg["timing"]["loading"], interval=2)
     if entered == "":
         from ..place import DUNGEON, place
         if place(bot).kind != DUNGEON:
