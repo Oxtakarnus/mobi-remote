@@ -50,10 +50,9 @@ class BuffApi:
         slot = int(slot)
         self._buff_seed(bov, slot)
         hide = bov.prefs.hidden(slot)
-        food = bool(self.cfg_buff_overlay().get("food"))
         items, pending = [], False
         for name, e in bov.prefs.seen(slot).items():
-            if not food and e.get("icon") == FOOD_ICON:   # 음식을 끈 동안은 고를 것도 없다
+            if e.get("icon") == FOOD_ICON:   # 음식은 능력치 합계로만 (고를 거리가 아니다, 사용자 2026-12-27)
                 continue
             if any(h in name for h in HIDDEN):   # 숨김 이름을 늘리기 전에 본 것 (표시안됨 등)
                 continue

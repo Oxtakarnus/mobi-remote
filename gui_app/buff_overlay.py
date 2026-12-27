@@ -12,7 +12,9 @@
 작업 큐 오버레이가 캡처 제외가 안 걸린 PC 에서 쓰는 것과 같다). 클릭은 통과하고 포커스를 가져가지 않는다.
 자리: 게임 퀵슬롯(가운데 아래) 바로 위 (사용자 2026-12-24). 줄은 아래에서 위로 — 내 것이 퀵슬롯 바로 위, 그 위에 남의 것·해로움.
 설정(settings.json 'buffOverlay'): on · x(가운데)·y(아래 끝, 게임 화면 %) · size(s/m/l) · mine · theirs · debuffs · per(한 줄 칸 수).
-그릴 버프는 기본이 전부다 — 음식 버프만 food 를 켜야 (사용자 2026-12-24) — 빼고 싶은 것은 캐릭터마다 '버프' 탭에서 고른다 (buffs.prefs).
+그릴 버프는 기본이 전부다 — 빼고 싶은 것은 캐릭터마다 '버프' 탭에서 고른다 (buffs.prefs). 음식 버프는 아이콘으로 안 그리고
+능력치만 합계 줄에 더한다 (사용자 2026-12-27: 표시를 고를 거리도 아니다).
+아이콘은 원래 비율 그대로 칸 안에 맞춘다 (게임 버프 그림은 세로로 길다).
 한 줄이 per 칸을 넘으면 그 위로 줄을 더 쌓는다 (layout).
 능력치만 오르내리는 버프(룬·조건 버프 등, 표의 stats)는 아이콘 대신 맨 아래 합계 줄 하나로 — '공격력 +25% · 치명타 확률 +5%'
 (사용자 2026-12-24: 시간·중첩 없이 계열별 합만). 스킬·시즌 스킬 버프와 장판, 특수 효과가 섞인 버프는 켜지고 꺼지는 때를 봐야
@@ -37,10 +39,10 @@ from .queue_overlay import _game_rect, to_logical
 
 log = logging.getLogger("mabi")
 
-DEFAULTS = {"on": True, "x": 50, "y": 87, "size": "m", "mine": True, "theirs": True, "debuffs": True, "food": False, "per": 12}
+DEFAULTS = {"on": True, "x": 50, "y": 87, "size": "m", "mine": True, "theirs": True, "debuffs": True, "per": 12}
 CHOICES = {"size": ("s", "m", "l")}
 RANGES = {"x": (0, 100), "y": (0, 100), "per": (3, 40)}
-FLAGS = ("on", "mine", "theirs", "debuffs", "food")
+FLAGS = ("on", "mine", "theirs", "debuffs")
 ICON = {"s": 36, "m": 46, "l": 58}   # 내 버프 아이콘 한 변 (논리 픽셀). 남의 것은 THEIRS 배, 해로움은 SMALL 배
 THEIRS = 0.8
 SMALL = 0.62
@@ -98,7 +100,7 @@ def rows(buffs, table, me, now: float, cfg: dict, timers=(), field_ids: set | No
     items: list[dict] = []
     for b in buffs:
         e = table.get(b.buff) if table else {}
-        if not e.get("name") or e.get("hidden") or (e.get("food") and not cfg.get("food")):  # 음식은 기본 끔 (사용자 2026-12-24)
+        if not e.get("name") or e.get("hidden") or (e.get("food") and not e.get("stats")):  # 음식은 능력치 합계로만
             continue
         left, f, typ = b.left(now), fields.get((b.caster, e["name"])), None
         if left is None and f:
@@ -179,6 +181,14 @@ def stat_text(stat: str, parts: list[tuple[float, str]]) -> str:
     return stat + " " + " ".join(f"{v:+g}{u}" for v, u in parts)
 
 
+def fit(r: QRectF, w: float, h: float) -> QRectF:
+    """r 안에 w×h 비율 그대로 가운데 맞춘 칸."""
+    if w <= 0 or h <= 0:
+        return QRectF(r)
+    k = min(r.width() / w, r.height() / h)
+    return QRectF(r.center().x() - w * k / 2, r.center().y() - h * k / 2, w * k, h * k)
+
+
 def seconds(left: float | None) -> str:
     if left is None:
         return ""
@@ -236,7 +246,7 @@ class BuffWindow(QWidget):
         p.setClipPath(clip)
         p.fillRect(r, QColor(20, 22, 28, 220))
         if pm is not None:
-            p.drawPixmap(r, pm, QRectF(pm.rect()))
+            p.drawPixmap(fit(r, pm.width(), pm.height()), pm, QRectF(pm.rect()))
         else:
             self._outlined(p, it["name"][:2], r, self._font(s * 0.34), QColor(240, 240, 240), Qt.AlignCenter)
         left, dur = it["left"], it["dur"]

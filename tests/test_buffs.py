@@ -78,20 +78,32 @@ class RowsTest(unittest.TestCase):
         r = B.rows(t.snapshot(), table, ME, t.live[1].at, B.clean({"debuffs": False, "theirs": False}))
         self.assertEqual((r["debuffs"], r["theirs"]), ([], []))
 
-    def test_food_off_by_default(self):
-        """음식 버프는 기본으로 안 그린다 — food 를 켜야 (사용자 2026-12-24)."""
+    def test_food_only_in_summary(self):
+        """음식 버프는 아이콘으로 안 그리고 능력치만 합계 줄에 (사용자 2026-12-27)."""
         from gui_app import buff_overlay as B
         table = mock.Mock()
+        food = "UI/Sprites/BuffIcon/Buff_Food.png"
         info = {1: {"name": "화신", "kind": "Buff", "skill_icon": "s/a.asset"},
-                2: {"name": "스시", "kind": "Buff", "icon": "UI/Sprites/BuffIcon/Buff_Food.png", "food": True}}
+                2: {"name": "스시", "kind": "Buff", "icon": food, "food": True, "stats": [["최대 체력", 300.0, ""]]},
+                3: {"name": "물", "kind": "Buff", "icon": food, "food": True}}
         table.get.side_effect = lambda b: info.get(b, {})
         t = tracker.BuffTracker()
         add(t, 1, 1)
         add(t, 2, 2, dur=600.0)
+        add(t, 3, 3, dur=600.0)
         now = t.live[1].at
-        self.assertEqual([i["name"] for i in B.rows(t.snapshot(), table, ME, now, B.clean({}))["mine"]], ["화신"])
-        self.assertEqual([i["name"] for i in B.rows(t.snapshot(), table, ME, now, B.clean({"food": True}))["mine"]],
-                         ["화신", "스시"])
+        d = B.summarize(B.rows(t.snapshot(), table, ME, now, B.clean({"food": True})))   # 옛 설정 food 는 무시
+        self.assertEqual([i["name"] for i in d["mine"]], ["화신"])
+        self.assertEqual(d["summary"], [("최대 체력", [(300.0, "")])])
+        self.assertNotIn("food", B.clean({"food": True}))
+
+    def test_fit_keeps_ratio(self):
+        from PySide6.QtCore import QRectF
+        from gui_app import buff_overlay as B
+        r = B.fit(QRectF(0, 0, 46, 46), 20, 26)
+        self.assertAlmostEqual(r.height(), 46)
+        self.assertAlmostEqual(r.width(), 46 * 20 / 26)
+        self.assertAlmostEqual(r.center().x(), 23)
 
     def test_summary_merges_stat_buffs(self):
         """능력치만 오르내리는 버프는 아이콘 대신 합계 줄로 — 스킬 버프는 아이콘 그대로 (사용자 2026-12-24)."""
