@@ -293,9 +293,10 @@
       <button class="btn btn-ghost" data-refresh="buff">↻ 갱신</button>
     </div>
     <div class="card card-wide">
-      <h3 class="h3-tools">캐릭터별 표시 <small title="기본은 전부 표시 — 이 캐릭터에서 오버레이가 그린 버프와 스카우터 기록에 남은 버프가 쌓입니다">체크를 풀면 오버레이에서 뺌</small>
+      <h3 class="h3-tools">캐릭터별 표시 <small title="직업 스킬·시즌 스킬 버프 전부 (직업 상관없이) + 이 캐릭터에서 본 특수 버프. 능력치만 오르내리는 버프는 오버레이 맨 아래 합계 줄로 가서 여기 없습니다">체크를 풀면 오버레이에서 뺌</small>
         <select id="bf-char" class="sort sort-inline" title="캐릭터"></select>
         <span class="count" id="bf-count"></span>
+        <input type="search" id="bf-q" class="bf-q" placeholder="이름·직업·효과" title="이름·직업·효과 글자로 찾기">
         <span class="spacer"></span>
         <button class="btn btn-tiny" id="bf-all-on">모두 표시</button>
         <button class="btn btn-tiny" id="bf-all-off">모두 숨김</button></h3>

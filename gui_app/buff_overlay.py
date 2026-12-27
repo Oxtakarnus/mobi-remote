@@ -424,14 +424,16 @@ class BuffOverlay(QObject):
             m = self._monitor()
             if self.table is not None and m is not None and m.status == "running":
                 now = time.monotonic()
-                data = rows(m.buffs.snapshot(now), self.table, m.buffs.me, now, self.cfg, m.buffs.caster_timers(now), self.field_ids)
+                data = summarize(rows(m.buffs.snapshot(now), self.table, m.buffs.me, now, self.cfg,
+                                      m.buffs.caster_timers(now), self.field_ids))
                 slot = self.slot_of(m.state.my_name)
-                if slot is not None:
-                    self.prefs.see(slot, data)
+                if slot is not None:   # 합계 줄(능력치 버프)은 고를 거리가 아니다 — 아이콘 줄만 본 목록·숨김에
+                    icons = {k: v for k, v in data.items() if k != "summary"}
+                    self.prefs.see(slot, icons)
                     hide = self.prefs.hidden(slot)
                     if hide:
-                        data = {k: [i for i in v if i["name"] not in hide] for k, v in data.items()}
-                data = summarize(data)
+                        data = {**{k: [i for i in v if i["name"] not in hide] for k, v in icons.items()},
+                                "summary": data["summary"]}
         rect = _game_rect(self.title) if any(data.values()) else None
         if not rect:
             if self.win and self.win.isVisible():

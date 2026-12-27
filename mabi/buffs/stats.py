@@ -331,8 +331,13 @@ def pure(stats: list[dict], special: bool) -> list[list] | None:
     return [[s["stat"], -s["value"] if s["dir"] == "-" else s["value"], s["unit"]] for s in stats]
 
 
+def clean_text(s: str) -> str:
+    return TAG.sub("", s).replace(" ", " ").strip()
+
+
 def annotate(sh: G.Sheets, starts: set[int], out: dict[str, dict]) -> int:
-    """버프 표 out 의 순수 능력치 버프에 stats(·EffectStacking 이면 stack_fx) 를 붙인다. 붙인 수."""
+    """버프 표 out 에 붙인다: 순수 능력치 버프는 stats(·EffectStacking 이면 stack_fx), 스킬 버프는 desc(자리표 푼 설명),
+    묶음이 'Synergy'(파티 시너지 — 남이 주는 버프·적에게 거는 약화)면 party. 순수 능력치 버프 수."""
     me = magic_effects(sh)
     b = sh.sheet("Buff")
     pre = b.preload()
@@ -343,8 +348,11 @@ def annotate(sh: G.Sheets, starts: set[int], out: dict[str, dict]) -> int:
         if e is None:
             continue
         r = b.reader(i)
-        r.s(); r.s()
-        desc = r.s()
+        group, _name, desc = r.s(), r.s(), r.s()
+        if group == "Synergy":
+            e["party"] = True
+        if e.get("skill_icon"):
+            e["desc"] = clean_text(resolve(desc, me))
         row = b.row(i)
         st = pure(*stat_lines(desc, effect_list(row, me), me))
         if st is None:

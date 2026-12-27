@@ -3,7 +3,7 @@
 {"slots": {"<슬롯>": {"hide": [이름, …], "seen": {이름: {"icon", "kind", "skill", "row", "day", "src"}}}}}
 
 - 이름으로 고른다. 오버레이가 같은 이름을 한 칸으로 합치고, 같은 버프가 id 여럿으로 온다 (기세·벽력타 id 둘).
-- seen 은 고를 목록이다. 오버레이가 그린 것(src "seen")과 스카우터 기록에서 가져온 것(src "scouter", row 없음)을 모은다.
+- seen 은 오버레이가 이 캐릭터에서 아이콘으로 그린 것. '버프' 탭이 표에 없는 특수 버프(룬 발동 등)를 목록에 더하는 데 쓴다.
 - row 는 그 버프가 마지막으로 들어간 줄 (mine·theirs·debuffs). 화면이 줄별로 묶는 데만 쓴다.
 오버레이(화면 스레드)와 리모콘 API(작업 스레드)가 같이 부른다.
 """
@@ -37,6 +37,9 @@ class BuffPrefs:
             log.warning("버프 고르기 파일을 못 읽음 (%s) — 새로 시작", e)
             doc = {}
         self.doc = {"slots": doc.get("slots") if isinstance(doc.get("slots"), dict) else {}}
+        for s in self.doc["slots"].values():   # 예전 스카우터 기록으로 채운 것은 버린다 (목록은 이제 버프 표에서, 2026-12-27)
+            if isinstance(s, dict) and isinstance(s.get("seen"), dict):
+                s["seen"] = {k: v for k, v in s["seen"].items() if not (isinstance(v, dict) and v.get("src") == "scouter")}
 
     def _slot(self, slot) -> dict:
         s = self.doc["slots"].setdefault(str(slot), {})
@@ -75,20 +78,6 @@ class BuffPrefs:
                         self._dirty = True
             if self._dirty and time.monotonic() - self._saved > SAVE_EVERY:
                 self._save()
-
-    def seed(self, slot, entries: dict[str, dict]) -> int:
-        """스카우터 기록 등에서 가져온 {이름: {icon, kind, skill}} 중 아직 없는 것만 더한다. 더한 수."""
-        with self._lock:
-            seen = self._slot(slot)["seen"]
-            n = 0
-            for name, e in entries.items():
-                if name not in seen:
-                    seen[name] = {"icon": e.get("icon"), "kind": e.get("kind"), "skill": bool(e.get("skill")),
-                                  "row": None, "day": None, "src": "scouter"}
-                    n += 1
-            if n:
-                self._save()
-            return n
 
     def seen(self, slot) -> dict[str, dict]:
         with self._lock:
