@@ -134,6 +134,7 @@
     "fb_move_confirm": "이동하시겠습니까",
     "fb_enter": "들어가시겠습니까",
     "fb_skip": "넘기기",
+    "luckybox_skip": "넘기기",
     "fb_noreward": "보상이없습니다",
     "fb_exit": "나가시겠습니까"
   },
@@ -218,6 +219,8 @@
     "fb_noreward": [560, 560, 800, 60],
     "fb_exit_button": [1856, 20, 40, 40],
     "enhance_button": [1240, 960, 620, 90],
+    "luckybox_buttons": [600, 960, 1300, 100],
+    "luckybox_skip": [1700, 15, 200, 60],
     "free_draw_renew": [1260, 520, 460, 90],
     "free_draw_confirm": [660, 660, 600, 90],
     "run_limit_popup": [700, 38, 520, 200],
@@ -229,6 +232,7 @@
 
   "points": {
     "mq_map_close": [1873, 46],
+    "luckybox_skip": [1803, 45],
     "screen_center": [960, 540],
     "field_boss_rows": [[130, 130], [130, 230], [130, 330], [130, 440], [130, 540], [130, 640], [130, 740]],
     "chance_switch_dx": [95, 0],

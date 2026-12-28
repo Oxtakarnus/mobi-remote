@@ -296,6 +296,17 @@ qRegisterKind('wing', {
 
 qRegisterKind('enhance', { amount: () => '성공할 때까지' });
 
+/* 기타 숙제 — 럭키박스 10회 개봉 반복. 각인 강화와 같은 틀 (열어 둔 화면에서 바로, 다른 작업이 돌면 시작 안 함).
+ * 실행은 파이썬 (gui_app/queue_api.py LuckyboxKind → mabi/tasks/luckybox.py) */
+function startLuckybox() {
+  const cur = qItems.find((x) => x.status === 'run');
+  if (cur) { toast('다른 작업이 도는 중입니다', '"' + cur.label + '" 이 끝난 뒤 럭키박스 화면을 열고 시작하세요', 'bad'); return; }
+  toast('럭키박스 10회 개봉 시작', '티켓이 다 떨어질 때까지 · ' + stopKey() + ' = 일시정지', 'ok');
+  qStartNow({ kind: 'luckybox', label: '럭키박스 10회 개봉' }, false);
+}
+
+qRegisterKind('luckybox', { amount: () => '티켓이 다 떨어질 때까지' });
+
 /* 기타 숙제 — 캐시샵 매일 무료 상품 갱신 반복. 고른 목표는 settings 의 freeDraw 로 기억한다.
  * 목록은 파이썬이 게임 시트에서 만든다 (mm.freedraw.choices ← mabi/freedraw.choices, 처음 한 번 몇 초 걸릴 수 있다).
  * 실행은 파이썬 (gui_app/queue_api.py FreeDrawKind) — 각인 강화 반복처럼 다른 작업이 돌면 시작하지 않는다 */
@@ -1004,6 +1015,7 @@ bindStartQueue('dr', drillSpec, startHomework);
 bindPick('mq', 'mainQuestChars');
 bindStartQueue('mq', mainQuestSpec, startHomework);
 $('#en-start').addEventListener('click', startEnhance);
+$('#lb-start').addEventListener('click', startLuckybox);
 ['char', 'dungeon', 'difficulty', 'zone'].forEach((k) => $('#wg-' + k).addEventListener('change', saveWing));
 bindStartQueue('wg', wingSpec, (it) => qStart(it, { title: '날개 매크로 시작', hint: stopKey() + ' = 멈춤', busy: '이미 날개 매크로를 거는 중입니다' }));
 $('#fd-start').addEventListener('click', startFreeDraw);

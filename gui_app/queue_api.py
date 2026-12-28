@@ -5,6 +5,7 @@
   goal          : 제작·채집·가공 목표 (판단 엔진 mabi.craft.goal 의 걸음을 하나씩 실행)
   action        : 한 번 하는 행동 (버튼 하나 = 명령 하나, 전체 수령)
   enhance       : 각인 강화 반복 (열어 둔 창에서 성공할 때까지 Space)
+  luckybox      : 럭키박스 10회 개봉 반복 (열어 둔 화면에서 티켓이 10장 아래로 남을 때까지, 연출은 넘김)
   free_draw     : 캐시샵 매일 무료 상품 갱신 반복 (열어 둔 창에서 노리는 상품이 뜰 때까지)
 실행 중 사람에게 물어야 하면(재료를 직접 구해 와야 함) 'mm:queue-ask' 로 묻고 queue.answer 를 기다린다.
 화면 설정 맞추기는 큐 한 번에 한 번 (q.session), 큐가 다 끝나면 한 번 되돌린다.
@@ -653,6 +654,50 @@ class EnhanceKind(Kind):
         self.api._bot_stop("enhance", STOP_WHY.get(reason, ""))
 
 
+class LuckyboxKind(Kind):
+    """럭키박스 10회 개봉 반복 — 열어 둔 럭키박스 화면에서 티켓이 10장 아래로 남을 때까지 (mabi.tasks.luckybox).
+    어디로 찾아가지 않는다. 각인 강화 반복(EnhanceKind)과 같은 틀."""
+
+    def __init__(self, api):
+        self.api = api
+
+    @staticmethod
+    def detail(x) -> str:
+        return "티켓이 다 떨어질 때까지"
+
+    def view(self, it):
+        v = super().view(it)
+        p = it.get("prog") or {}
+        if p.get("rounds"):
+            v["now"] = f"{p['rounds']}번 열음 · 남은 티켓 {p['left']}장"
+        return v
+
+    def run(self, q, it):
+        from mabi.tasks import luckybox
+        if (err := self.api._busy_reason()):
+            q.note(it, f"시작 못 함 — {err}")
+            return False
+        q.patch(it["id"], {"prog": {}, "note": ""})
+        bot = None
+        try:
+            with self.api._game_bot("luckybox") as bot:
+                if not bot.window.find():
+                    q.note(it, "실패 — 게임이 꺼져 있습니다")
+                    return False
+                bot.background = True  # 키는 창에 직접, 넘기기 클릭 때만 잠깐 앞으로
+                r = luckybox.repeat(bot, lambda n, left: q.patch(it["id"], {"prog": {"rounds": n, "left": left}}))
+                q.note(it, f"10회 개봉 {r['rounds']}번 · 남은 티켓 {r['left']}장")
+                return True
+        except Exception as e:  # noqa: BLE001 — F12·멈추기는 일시정지 (▶ 로 다시 — 화면이 그대로면 이어서 연다)
+            status, summary = self.api._q_failed(q, bot, e, "luckybox", "럭키박스 10회 개봉", retry=True)
+            if status != "STOP":
+                q.note(it, f"실패 — {summary}")
+            return False
+
+    def stop(self, reason):
+        self.api._bot_stop("luckybox", STOP_WHY.get(reason, ""))
+
+
 class FreeDrawKind(Kind):
     """캐시샵 매일 무료 상품 갱신 반복 — 열어 둔 창에서 노리는 상품이 뜰 때까지 '상품 갱신' (mabi.tasks.free_draw).
     카드: target {type: costume|dye|none, name, min, color} · limit (최대 횟수)."""
@@ -757,7 +802,7 @@ class QueueApi:
         self._q_pending_ask: dict | None = None
         self.queue = WorkQueue(self.cd.queue_file, self.cd.history_file, emit,
                                {"daily": DailyKind(self), "abyss": AbyssKind(self), "raid": RaidKind(self), "wing": WingKind(self), "goal": GoalKind(self),
-                                "action": ActionKind(self), "enhance": EnhanceKind(self), "free_draw": FreeDrawKind(self), "restart": RestartKind(self)},
+                                "action": ActionKind(self), "enhance": EnhanceKind(self), "luckybox": LuckyboxKind(self), "free_draw": FreeDrawKind(self), "restart": RestartKind(self)},
                                on_drained=self._q_drained, pause_note=self._q_pause_note,
                                snap=self._q_snap, on_report=self._q_report)
         # 시간 정해진 카드가 열리면 돌던 일을 끊어도 되는 자리에서 끊는다
