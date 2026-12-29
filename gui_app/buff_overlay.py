@@ -39,7 +39,8 @@ from .queue_overlay import _game_rect, to_logical
 
 log = logging.getLogger("mabi")
 
-DEFAULTS = {"on": True, "x": 50, "y": 87, "size": "m", "mine": True, "theirs": True, "debuffs": True, "per": 12}
+# 기본은 꺼짐 — 버프 탭에서 켠다 (게임 위에 뜨는 창이라 받는 사람이 고르게)
+DEFAULTS = {"on": False, "x": 50, "y": 87, "size": "m", "mine": True, "theirs": True, "debuffs": True, "per": 12}
 CHOICES = {"size": ("s", "m", "l")}
 RANGES = {"x": (0, 100), "y": (0, 100), "per": (3, 40)}
 FLAGS = ("on", "mine", "theirs", "debuffs")
