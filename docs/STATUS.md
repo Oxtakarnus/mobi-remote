@@ -485,6 +485,16 @@
     뷰어는 지금 단계의 시간(`Motion.clock` — 반복 단계는 바퀴마다 0 부터)으로 구간 안에서만 튼다.
     소품 동작 경로가 목차에 없는 몇 개(테이크아웃 음료·군고구마·마술 모자·빗자루 — 편집기 전용 경로 등)는 소품만 가만히 든다.
     안 쓰는 트랙: ObjectVisibility(모자 숨기기 등)·AdditiveRenderer·소품 prefab 안 파티클(마시멜로 김 등).
+  - 탈것 탭 (12-29, `dress/mounts.py` → mounts.json, 뷰어 `mount.js`): 말·사슴·늑대·곰·당나귀 59종. 고르면 캐릭터를 태운 대기 모습,
+    다시 누르면 내린다 (고른 것은 기억한다). 목록은 Ridable 시트(이름·설명·등급·아이콘·모델 키) + 모델 정의
+    (`StageObjectModels/MountParts/<모델 키>` — prefab·fbx·동작 세트·앉는 뼈 `_Seat1`·사람 동작 갈래·고삐 뼈) + AnimationStateSet
+    (탈것 `(<동작 세트>, Any, PeaceStand)`, 사람 `(Player<체형>, Additional:<종>Riding, PeaceStand)` — 남자도 HF 동작).
+    NPC 표본(Sample_…)·이름이 모델 키인 시험 행·모델 키가 겹치는 행은 뺀다. 펫 모델은 무기처럼 prefab 재질로 꺼내고('mount:'),
+    탈것·탑승 동작은 동작 탭과 같은 'clip:' 으로 꺼낸다 (`/Animation/Pet/` 을 CAB 표에 넣어 `_CAB_VER` 13).
+    탈것 뼈대는 사람과 따로 두고, 사람 뿌리를 앉는 뼈 자리에 둔다. 방향은 똑바로 — 앉는 뼈 방향은 기본 자세와 동작 사이가
+    탈것마다 크게 달라(곰 90도 남짓) 따라가면 사람이 눕는다. 두 대기 동작은 프레임 수가 같은 짝이라 같은 시간으로 튼다.
+    고삐 끝 뼈는 사람 손 소켓으로 옮긴다. 타고 있으면 탈것 머리에 얼굴이 가려 카메라를 비스듬히(0.8 rad) 둔다.
+    안 쓰는 것: 다리 보정(RiderAnimationCorrections)·탈것 이동 동작·탈것 이펙트.
   - 명암은 게임 캐릭터 셰이더를 역산한 식(참고한 웹 드레스룸)을 옮겼다 — 월드 고정 빛, 발→머리 높이 그라데이션, 경계 띠,
     실루엣·외곽선 색. 머티리얼 값(`_TintColor`·`_ShadingType`·`_FlatShadingAmount*`·`_CullType` 등)과 키워드를 export 가 꺼낸다.
     알파 자르기는 `_ALPHATEST_ON` 재질만 (금속·가죽 재질의 알파는 구멍이 아니라 재질 자리 표시).

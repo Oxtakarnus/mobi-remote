@@ -9,6 +9,7 @@ import { coverage, gameSlot } from './cover.js';
 import { loadClip } from './anim.js';
 import { BodyFit } from './body.js';
 import { Motion } from './motion.js';
+import { Mount } from './mount.js';
 import { Emote } from './emote.js';
 import { ClothSet } from './cloth.js';
 import { fxTime } from './fx.js';
@@ -37,7 +38,7 @@ export class Dresser {
    * bodies·items: catalog 의 체형·의상 목록 (코디의 id 로 의상을 찾는다). ft: 얼굴 표 (FaceTable).
    * remembered(item): 색을 안 준 옷의 기억해 둔 색 (없으면 null — 모델 기본색).
    * on: { change(what), error(msg, item), busy(d) } — what: 'body'(체형을 바꾸기 시작) · 'framed'(몸을 세웠다) ·
-   *     'worn'(입은 것) · 'cover'(가림 판정) · 'face'(얼굴 색) · 'weapon'(패션 무기 상태·숨김).
+   *     'worn'(입은 것) · 'cover'(가림 판정) · 'face'(얼굴 색) · 'weapon'(패션 무기 상태·숨김) · 'mount'(탈것을 태우고 내림).
    * 매 프레임 부르는 차례: pose(dt) → (시선 등 다른 뼈 고치기) → physics(dt) → effects(dt, camera).
    */
   constructor({ url, scene, bodies = [], items = [], ft, remembered = () => null, on = {} }) {
@@ -83,6 +84,9 @@ export class Dresser {
     this.faceBlinks = false;   // 표정 키가 눈꺼풀을 움직이나 (그동안 저절로 깜빡이기는 쉰다)
     this.decals = new Map();   // 데칼 부품 모델 → 그림 주소
     this.bodyDecal = null;     // 지금 몸 문신 데칼 값 (Model.setDecal 'body') — 옷의 피부 조각에도 얹는다
+    this.mount = null;         // 탄 탈것 (mount.js Mount — 뼈대는 따로, 사람 뿌리를 앉는 뼈에 앉힌다)
+    this.mountSeq = 0;
+    this.request = [null, 'Undrawn'];   // 마지막으로 부탁받은 동작 (play 인자 — 탈것에서 내리면 다시 튼다)
   }
 
   // ── 모델 ──
@@ -121,8 +125,10 @@ export class Dresser {
   }
 
   // ── 몸 ──
-  /** 기본 자세 + 몸 조절 위치 (행렬 갱신까지). 옷 맞추기·키 재기는 이 자세에서 한다. */
+  /** 기본 자세 + 몸 조절 위치 (행렬 갱신까지). 옷 맞추기·키 재기는 이 자세에서 한다. 타고 있으면 뿌리는 안장에
+   *  (몸을 막 세운 뼈대는 아직 땅에 있다 — 그대로 키를 재면 카메라가 탈것 몸통에 박힌다). */
   restPose() {
+    if (this.mount) this.mount.sit(this.rig.root);
     this.rig.rest(false);
     if (this.fit) this.fit.apply();
     this.rig.root.updateMatrixWorld(true);
@@ -131,8 +137,8 @@ export class Dresser {
   /** 옷에 덮인 몸을 숨기고, 굽 있는 신발이면 그만큼 띄운다 (입고 벗거나 체형을 바꿀 때마다 — 기본 자세에서 잰다). */
   refit() {
     if (!this.base[0]) return;
-    const shoes = this.worn.Shoes && this.worn.Shoes.model;
-    this.rig.root.position.y = 0;
+    const shoes = !this.mount && this.worn.Shoes && this.worn.Shoes.model;
+    if (!this.mount) this.rig.root.position.y = 0;
     this.restPose();
     if (shoes) {
       this.rig.root.position.y = soleLift(shoes);
@@ -516,12 +522,56 @@ export class Dresser {
     return w;
   }
 
+  // ── 탈것 ──
+  /** 탈것에 태운다 — entry: 탈것 표 한 줄 (mounts.public), null 이면 내린다. 기다리는 사이 다른 탈것을 고르면 버린다.
+   *  태운 동안 동작은 그 탈것의 탑승 대기 동작이고, 내리면 부탁받았던 동작으로 돌아간다. 태웠으면 true. */
+  async setMount(entry) {
+    const seq = ++this.mountSeq;
+    let m = null;
+    if (entry) {
+      this.on.busy(1);
+      try {
+        m = await Mount.load(entry, this.url);
+      } catch (e) {
+        if (seq === this.mountSeq) this.on.error('탈것을 불러오지 못했습니다: ' + e.message);
+      } finally {
+        this.on.busy(-1);
+      }
+      if (seq !== this.mountSeq || !m) { if (m) m.dispose(); return false; }
+    }
+    if (this.mount) {
+      this.scene.remove(this.mount.model);
+      this.scene.root(this.mount.rig.root, false);
+    }
+    this.mount = m;
+    if (m) {
+      this.scene.root(m.rig.root, true);
+      this.scene.add(m.model);
+    }
+    if (this.rig) {
+      if (m) {
+        m.pose(0, this.move);
+        m.sit(this.rig.root);
+      } else {
+        this.rig.root.position.set(0, 0, 0);
+      }
+      this.refit();
+      this.cloth.reset();   // 뿌리가 옮겨 가 흔들림이 튀지 않게 처음부터
+    }
+    this.on.change('mount');
+    await this.play(...this.request);
+    return !!m;
+  }
+
   // ── 동작 ──
   /** 동작을 튼다 — steps [{body, face}] (motion.js MotionTable.steps), 없으면 꾸미기 화면 대기 동작.
    *  weapon: 그 동작의 무기 상태 (MotionTable.weapon — 'Drawn' 이면 무기를 손에, 다 불러온 뒤 fitWeapon 이 맞춘다).
    *  같은 동작이 이미 돌고 있으면 그대로 둔다. 고른 동작을 못 불러오면 예외 (대기 동작은 조용히 없이). */
   async play(steps = null, weapon = 'Undrawn') {
-    const want = steps ? JSON.stringify(steps) : 'anim:' + this.body + ':' + this.shape;
+    this.request = [steps, weapon];
+    const ride = this.mount ? this.mount.riderStem(this.folder()) : null;   // 타고 있으면 탑승 대기 동작
+    if (ride) { steps = null; weapon = 'Undrawn'; }
+    const want = ride ? 'clip:' + ride : steps ? JSON.stringify(steps) : 'anim:' + this.body + ':' + this.shape;
     if (this.playing === want && this.clip) return;
     this.playing = want;
     this.steps = steps;
@@ -531,7 +581,7 @@ export class Dresser {
     try {
       const fx = steps ? this.loadTimelines(steps, rig) : [];
       const m = steps ? await Motion.load(steps, (stem) => this.url('clip:' + stem))
-        : new Motion([{ clip: await loadClip(await this.url(want)), face: null }]);
+        : new Motion([{ clip: await loadClip(await this.url(want)), face: null }]);   // 대기·탑승 대기 (시선은 그대로)
       tl = await fx;
       if (this.playing === want) {
         this.clip = m;
@@ -607,6 +657,10 @@ export class Dresser {
     vals.clear();
     let face = false;
     this.tlClock = [-1, 0];
+    if (this.mount) {   // 탈것 자세 → 사람 뿌리를 앉는 뼈에 (탑승 동작과 같은 시간)
+      this.mount.pose(this.clip ? this.time - this.clipT0 : this.time, this.move);
+      this.mount.sit(this.rig.root);
+    }
     if (this.move && this.clip) {
       const t = this.time - this.clipT0;
       this.clip.apply(this.rig, t);
@@ -633,13 +687,17 @@ export class Dresser {
     }
     for (const m of this.base) if (m) m.setFace(face ? vals : null);
     this.faceBlinks = face && hasMorph(vals);
+    if (this.mount) {   // 고삐 끝을 손에 (몸 크기까지 맞춘 손 자리)
+      this.rig.root.updateMatrixWorld(true);
+      this.mount.holdReins(this.rig);
+    }
   }
 
   /** 흔들림 한 걸음 — pose 뒤 시선·다른 뼈 고치기까지 다 끝난 다음 부른다 (cloth.js). 흔든 팀 수.
    *  흔드는 뼈의 로컬 자세를 바꾸므로 다음 프레임 pose 의 기본 자세(rig.rest)로 돌아간다. */
   physics(dt) {
     if (!this.rig) return 0;
-    return this.cloth.update(dt, this.rig, this.models());
+    return this.cloth.update(dt, this.rig, this.models()) + (this.mount ? this.mount.physics(dt) : 0);
   }
 
   /** 의상·감정 표현 이펙트 한 걸음 — 자세·시선·흔들림까지 다 고친 뒤 부른다 (파티클 자리를 이번 프레임 뼈 행렬로 잡는다).

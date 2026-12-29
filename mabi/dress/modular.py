@@ -37,6 +37,7 @@ from .. import sjon
 from . import textures as TX
 
 ROOT = "StageObjectModels/ModelParts/"
+MOUNT = "StageObjectModels/MountParts/"   # 탈것 모델 정의 (som 만 — mounts)
 _SMM = ".SkinnedModularMesh.bytes"
 _COLL = ".meshes"
 _SOM = ".StageObjectModel.sjon.bin"
@@ -280,7 +281,8 @@ def _coll_part(h: bytes, d: bytes) -> Part:
 
 # ── 목차 ──
 class Library:
-    """ResourcesPackage 두 목차(본·Starter)에서 ModelParts 의 메시 파일·모델 정의만 기억한다 (0.5초 남짓).
+    """ResourcesPackage 두 목차(본·Starter)에서 ModelParts 의 메시 파일·모델 정의와 MountParts 의 모델 정의(탈것)만
+    기억한다 (0.5초 남짓).
 
     has(모델) — 게임이 실행 중에 쓰는 모델인가 (모델 정의 StageObjectModel 이나 메시 파일이 있다).
                 fbx 없이 prefab 만 있는 모델 가운데 이게 거짓이면 게임에도 자료가 없다.
@@ -291,7 +293,7 @@ class Library:
         root = Path(game_dir) / "ResourcesPackage"
 
         def want(p):
-            return p.startswith(ROOT) and p.endswith((_SMM, _COLL, _SOM))
+            return (p.startswith(ROOT) and p.endswith((_SMM, _COLL, _SOM))) or (p.startswith(MOUNT) and p.endswith(_SOM))
 
         self._root = root
         self.paths: dict[str, tuple[int, int]] = {}

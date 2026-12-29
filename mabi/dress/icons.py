@@ -6,7 +6,7 @@
   칠하기: rgb = Base.rgb + Σ (DyeMask 채널 ÷ 그 마스크 최댓값) × 색, 알파 = Base.a
     색 칸 k 는 DyeMask_(k//3) 의 k%3 채널. 색은 시트 DyeColor, 없으면 .asset 의 baseIconPalettes,
     그것도 없으면(머리 아이콘) 중간 밤색. 게임의 그라데이션·오버레이 효과는 빼서 근사다.
-  Icons/CommonIcon/Customize/<이름>.asset   (얼굴 문신·흉터·홍조)
+  Icons/CommonIcon/Customize/<이름>.asset   (얼굴 문신·흉터·홍조) · Icons/CommonIcon/Ridable_icon/<이름>.asset (탈것)
     MonoBehaviour CommonIcon 묶음: keys, commonIcons[크기마다] → 그림 경로 하나 (칠하지 않는다).
 
 한 번 꺼낸 아이콘은 데이터 폴더(dressroom\\icons\\)에 둔다 — service 가 관리한다.
@@ -27,7 +27,8 @@ DEFAULT = (0x8A, 0x70, 0x60)   # 칠할 색이 없는 칸 (머리 아이콘의 �
 
 
 def keep(p: str) -> bool:
-    return "/Icons/ColoredIcon/" in p or "/Sprites/CustomizeIcon/" in p or "/Icons/CommonIcon/Customize/" in p
+    return ("/Icons/ColoredIcon/" in p or "/Sprites/CustomizeIcon/" in p or "/Icons/CommonIcon/Customize/" in p
+            or "/Icons/CommonIcon/Ridable_icon/" in p)
 
 
 def pack(game_dir: Path) -> A.AssetPack:

@@ -4,6 +4,7 @@
   dressroom\\names.json        모델 → 게임 아이템 이름·아이콘 경로·기본 색 (names, 시트 목차 stamp 로 따로 관리)
   dressroom\\face.json         얼굴 꾸미기 선택지·부품 값 (face, names 와 같은 방식)
   dressroom\\fx.json           의상 → 이펙트 타임라인 표 (fx, names 와 같은 방식) · dressroom\\fx\\cab.json 이펙트용 CAB 표
+  dressroom\\mounts.json       탈것 탭 목록 — 탈것 모델·앉는 뼈·탈것/사람 대기 동작 (mounts, 시트 + 목차 stamp)
   dressroom\\motions.json      동작 탭 목록 — 공통·꾸미기·감정 표현과 표정 짝 (motions, 시트 + 동작 목차 stamp)
   dressroom\\stamp.json       꺼낸 자료가 어느 게임 목차·형식에서 나왔나 — 목차·FORMAT 이 다르면 models\\·tex\\·icons\\ 를
                                비우고, CLIP_FORMAT·MESH_FORMAT 만 다르면 그 모델만 지운다 (_check_stamp)
@@ -37,6 +38,7 @@ from . import gamelook as GL
 from . import icons as I
 from . import modular as MD
 from . import motions as MO
+from . import mounts as MN
 from . import names as NM
 from . import stage as ST
 from . import textures as TX
@@ -104,6 +106,7 @@ class DressRoom:
         self._lib_err: Exception | None = None   # 실행용 메시 목차를 못 읽은 까닭 (make 가 모델을 반쪽으로 표시)
         self._fx: FX.Effects | None = None    # 의상 이펙트 (처음 꺼낼 때)
         self._motions: dict | None = None     # 동작 탭 목록 (motions)
+        self._mounts: dict | None = None      # 탈것 탭 목록 (mounts)
         self._xaf: XF.Library | None = None   # 표정 키 목차 (처음 표정 짝을 꺼낼 때)
         self._source: dict | None = None      # 꺼낸 캐시의 게임 파일·형식 (stamp.json 과 같은 값 — source)
         self._model_locks: dict[str, threading.Lock] = {}
@@ -129,6 +132,7 @@ class DressRoom:
                 self._face = self._load_face(gd)
                 self._lib = self._load_lib(gd)
                 self._motions = self._load_motions(gd, pack)
+                self._mounts = self._load_mounts(gd, pack)
                 lib = self._lib
                 self._items = {i.id: i for i in C.build(pack.paths, self._names, lib.has if lib else None,
                                                         lib.som if lib else None)}
@@ -170,6 +174,23 @@ class DressRoom:
             log.warning(f"드레스룸 동작 표를 만들지 못했습니다: {type(e).__name__}: {e}")
             return None
 
+    def _load_mounts(self, gd, pack: A.AssetPack) -> dict | None:
+        """탈것 탭 목록. 덤이라 못 만들면 None — 탈것 탭 없이 뜬다 (모델 정의는 실행용 메시 목차가 읽는다)."""
+        if self._lib is None:
+            return None
+        try:
+            return MN.load(self.dir, gd, pack.paths, pack.stamp(), self._lib.som)
+        except Exception as e:
+            log.warning(f"드레스룸 탈것 표를 만들지 못했습니다: {type(e).__name__}: {e}")
+            return None
+
+    def _mount(self, mid: str) -> dict:
+        """탈것 표의 한 줄 (모델 키로)."""
+        e = next((x for x in (self._mounts or {}).get("list", ()) if x["id"] == mid), None)
+        if e is None:
+            raise DressError(f"모르는 탈것: {mid}")
+        return e
+
     def _load_face(self, gd) -> dict | None:
         """얼굴 선택지 표 (face.json). 덤이라 못 읽으면 None — 얼굴 고르기 없이 뜬다."""
         try:
@@ -194,6 +215,7 @@ class DressRoom:
             self._lib_err = None
             self._fx = None
             self._motions = None
+            self._mounts = None
             self._xaf = None
 
     def _check_stamp(self, stamp) -> None:
@@ -226,8 +248,9 @@ class DressRoom:
         parts = [{"id": p, "name": C.PART_KOR[p]} for p in C.PARTS]
         face = {k: v for k, v in self._face.items() if k not in ("hairs", "shapes")} if self._face else None
         motions = MO.public(self._motions) if self._motions else None
+        mounts = MN.public(self._mounts) if self._mounts else None
         return {"bodies": bodies, "parts": parts, "items": [i.to_dict() for i in self._items.values()], "face": face,
-                "motions": motions}
+                "motions": motions, "mounts": mounts}
 
     def motions(self) -> dict | None:
         """동작 표 (motions.load — 못 만들었으면 None)."""
@@ -255,7 +278,8 @@ class DressRoom:
         """모델 id → 캐시 안 json 경로 (dressroom 기준 상대 경로).
 
         의상 id (패션 무기는 도구 여럿을 몸 소켓에 붙인 한 모델 — _tool) · 'body:<체형>' · 'head:<체형>' · 'eye:<체형>' · 'anim:<체형>:<셰이프>' (꾸미기 화면 대기 동작)
-        · 'clip:<줄기>' (동작 탭 동작 — 줄기가 _Facial 로 끝나면 표정: 머리 아래 뼈만, motions)
+        · 'clip:<줄기>' (동작 탭 동작 — 줄기가 _Facial 로 끝나면 표정: 머리 아래 뼈만, motions · 탈것·탑승 대기 동작, mounts)
+        · 'mount:<모델 키>' (탈것 — 게임 prefab 재질로 그린 펫 모델, 뼈대는 사람과 따로, mounts)
         · 'bdc:<체형>' (나이·키별 뼈 크기 — ResourcesPackage, body)
         · 'face:<부품 모델>' (얼굴형·눈·수염 메시) · 'decal:<부품 모델>' (입·문신 그림 — {"tex": 이름})
         · 'stage:rebirth' (환생 무대) · 'light:presets' (조명 프리셋) — stage
@@ -287,6 +311,8 @@ class DressRoom:
                 B.export(self._gd(), fbx, out)
             elif kind == "decal":
                 Exporter(pack, self.dir / "tex").decal(fbx, out)
+            elif kind == "mount":
+                Exporter(pack, self.dir / "tex").run(fbx, out, prefab=self._mount(mid[6:])["prefab"])
             elif item is not None and item.part == "Weapon":
                 self._tool(pack, item, out)
             else:
@@ -450,7 +476,7 @@ class DressRoom:
 
     # ── 아이콘 ──
     def icon(self, mid: str) -> str | None:
-        """의상 id 또는 'fi:<얼굴 선택지 아이콘 경로>' → 칠한 아이콘 png (dressroom 기준 상대 경로). 이미 있으면 그대로.
+        """의상 id · 'fi:<얼굴 선택지 아이콘 경로>' · 'mi:<탈것 모델 키>' → 칠한 아이콘 png (dressroom 기준 상대 경로). 이미 있으면 그대로.
         게임 아이템이 아니거나 시트에 아이콘이 없거나 게임 목차에 그 아이콘이 없으면 None.
         처음 보는 오류도 DressError 로 바꾼다 (_guard)."""
         return _guard("아이콘", mid, lambda: self._icon(mid))
@@ -461,6 +487,8 @@ class DressRoom:
             if mid[3:] not in self._face_icons:
                 raise DressError(f"모르는 아이콘: {mid}")
             n = {"icon": mid[3:], "colors": []}
+        elif mid.startswith("mi:"):
+            n = {"icon": self._mount(mid[3:])["icon"], "colors": []}
         elif mid not in self._items:
             raise DressError(f"모르는 모델: {mid}")
         else:
@@ -494,10 +522,12 @@ class DressRoom:
                 raise DressError(f"모르는 모델: {mid}")
             return ("item" if kind == "face" else kind), p["a"]
         if mid.startswith("clip:"):
-            p = ((self._motions or {}).get("clips") or {}).get(mid[5:])
+            p = ((self._motions or {}).get("clips") or {}).get(mid[5:]) or ((self._mounts or {}).get("clips") or {}).get(mid[5:])
             if not p:
                 raise DressError(f"모르는 모델: {mid}")
             return ("facial" if mid.endswith("_Facial") else "anim"), p
+        if mid.startswith("mount:"):
+            return "mount", self._mount(mid[6:])["fbx"]
         if ":" in mid:
             kind, _, rest = mid.partition(":")
             body, _, shape = rest.partition(":")

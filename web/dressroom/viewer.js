@@ -1302,6 +1302,7 @@ export class Stage {
     this.onLost = null;   // 그래픽 장치가 끊겼다 (드라이버 재시작 등)
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (this.onLost) this.onLost(); });
     this.height = 1.6;
+    this.yaw = 0;   // 정면 카메라를 돌려 볼 각(라디안) — 탈것을 타면 대가리가 몸을 가려 비스듬히 본다
     this.controls.maxPolarAngle = Math.PI / 2;   // 바닥 아래로는 안 간다
     // 중립 무대 (참고한 웹 드레스룸) — 바탕 #22343f, 반지름 3m 원판 #314651, 발밑은 접촉 그림자로 둥글게 어둡게
     this.scene.background = new THREE.Color('#22343f');
@@ -1413,7 +1414,7 @@ export class Stage {
     this.anim = null;
     const [y, d, up] = SHOTS.full(h);
     this.controls.target.set(0, y, 0);
-    this.camera.position.set(0, y + up, this.dist(d));
+    this.camera.position.copy(this.eye(y, d, up));
     this.controls.update();
   }
 
@@ -1421,8 +1422,14 @@ export class Stage {
   shot(kind) {
     const [y, d, up] = (SHOTS[kind] || SHOTS.full)(this.height);
     const t = new THREE.Vector3(0, y, 0);
-    const p = new THREE.Vector3(0, y + up, this.dist(d));
+    const p = this.eye(y, d, up);
     this.anim = { t: 0, dur: 0.45, p0: this.camera.position.clone(), p1: p, q0: this.controls.target.clone(), q1: t };
+  }
+
+  /** 카메라 자리 — 높이 y 를 거리 d(30도 기준)에서 up 만큼 위에서, yaw 만큼 돌려. */
+  eye(y, d, up) {
+    const r = this.dist(d);
+    return new THREE.Vector3(Math.sin(this.yaw) * r, y + up, Math.cos(this.yaw) * r);
   }
 
   /** 프레임마다 — 카메라 옮기기. */

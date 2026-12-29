@@ -20,13 +20,14 @@ const HAIR_SLOT = { Hair: ['머리', 'hair', true, false], Hair1: ['두 번째',
 // 탭을 옮기면 카메라가 갈 곳 (화면 설정 '탭 전환 시 카메라 이동')
 const SHOT_OF = { body: 'full', hair: 'face', eye: 'face', mouth: 'face', head: 'face', face: 'face', mark: 'full',
   Helmet: 'upper', Top: 'upper', Bottom: 'full', Gloves: 'upper', Shoes: 'feet', Robe: 'full', FaceDeco: 'face', EyeDeco: 'face', EarDeco: 'face',
-  Weapon: 'full' };
+  Weapon: 'full', horse: 'full', deer: 'full', wolf: 'full', bear: 'full', donkey: 'full' };
+const MOUNT_YAW = 0.8;   // 탈것을 탔을 때 정면 카메라를 돌리는 각 (라디안 — 앞옆 45도 남짓)
 const FAV_MAX = 500;
 const RECENT_MAX = 60;
 const ITEM_COLORS_MAX = 300;
 const S = {
   cat: null, q: '',
-  mode: 'wear', subs: { look: 'body', wear: 'Top', motion: 'common' },   // 왼쪽 탭 · 탭마다 하위 탭
+  mode: 'wear', subs: { look: 'body', wear: 'Top', motion: 'common', ride: 'horse' },   // 왼쪽 탭 · 탭마다 하위 탭
   gaze: true, moreOpen: false, full: false,
   view: cleanView(null),   // 화면 설정 (view.js)
   ages: {}, heights: {},   // 체형 → 나이 · 키 조절값(-1..1)
@@ -36,6 +37,7 @@ const S = {
   looks: [],     // 저장한 코디 [{name, body, shape, age, height, skin, face, worn}]
   motion: null,  // 동작 탭에서 고른 동작 id (기억 안 함 — 창을 열면 늘 대기 동작)
   expr: null,    // 동작 탭 표정 갈래에서 고른 표정 id (기억 안 함 — 동작과 따로, 동작 위에 얹는다)
+  mount: null,   // 탈것 탭에서 고른 탈것 모델 키 (기억 — 체형과 상관없이 같은 탈것에 태운다)
   bundle: null,  // 마지막으로 띄운 모습 {look, models, motion, expr} (기억 — 다른 프로그램이 설정 파일에서 읽는다)
   outfits: {},   // 체형 → {부위: {id, colors}} (기억)
   itemColors: {},   // 의상 id → 마지막에 칠한 색 (기본색과 다를 때만, 기억 — ITEM_COLORS_MAX 개)
@@ -147,6 +149,27 @@ function loadExpr() {
   D.setExpr(S.expr ? MT.faceStem(S.expr, D.folder()) : null).catch((e) => showErr('표정을 불러오지 못했습니다: ' + e.message));
 }
 
+// ── 탈것 ──
+/** 고른 탈것에 태운다 (표에 없거나 고른 것이 없으면 내린다). 못 불러오면 고른 것을 푼다. */
+async function loadMount() {
+  const e = S.mount ? ((S.cat.mounts || {}).list || []).find((x) => x.id === S.mount) : null;
+  const ok = await D.setMount(e || null);
+  if (e && !ok && S.mount === e.id && !D.mount) {   // 다른 것을 고르는 사이가 아니라 못 불러온 것
+    bad.add(e.id);
+    S.mount = null;
+    paintList();
+    save();
+  }
+}
+
+/** 탈것 탭에서 고르기 — 탄 것을 다시 누르면 내린다. */
+function pickMount(id) {
+  S.mount = S.mount === id ? null : id;
+  paintList();
+  loadMount();
+  save();
+}
+
 /** 동작 탭에서 고르기 — 고른 것을 다시 누르면 대기 동작으로. 표정은 따로 켜고 끈다. */
 function pickMotion(id) {
   if (MT.isFace(id)) {
@@ -195,7 +218,7 @@ function saveNow() {
   clearTimeout(saveTimer);
   if (D.body) S.outfits[D.body] = currentOutfit();
   return rpc('save_prefs', { body: D.body, shape: D.shape, skin: D.skin, mode: S.mode, subs: S.subs, outfits: S.outfits,
-    gaze: S.gaze, hood: D.hood, cap: D.cap, weaponHide: D.weaponHide, itemColors: S.itemColors, ages: S.ages, heights: S.heights, looks: S.looks, faces: S.faces, fav: S.fav, recent: S.recent,
+    gaze: S.gaze, hood: D.hood, cap: D.cap, weaponHide: D.weaponHide, mount: S.mount, itemColors: S.itemColors, ages: S.ages, heights: S.heights, looks: S.looks, faces: S.faces, fav: S.fav, recent: S.recent,
     view: S.view, bundle: bundleState() })
     .catch(() => {});
 }
@@ -227,6 +250,7 @@ function dressChanged(what) {
   else if (what === 'worn') wornChanged();
   else if (what === 'cover') paintToggles();
   else if (what === 'weapon') { paintToggles(); save(); }
+  else if (what === 'mount') { stage.yaw = D.mount ? MOUNT_YAW : 0; if (D.rig) stage.fit(D.rig, restPose); }
   else if (what === 'face') { paintColors(); save(); }
 }
 
@@ -412,7 +436,8 @@ function paintShapes() {
 const sub = () => S.subs[S.mode];
 
 function paintTabs() {
-  const modes = MODES.filter(([k]) => k !== 'motion' || MT.ok);
+  const mounts = S.cat && S.cat.mounts && S.cat.mounts.list.length;
+  const modes = MODES.filter(([k]) => (k !== 'motion' || MT.ok) && (k !== 'ride' || mounts));
   if (!modes.some(([k]) => k === S.mode)) S.mode = 'wear';
   $('#modes').innerHTML = modes.map(([k, n]) => `<button data-mode="${k}" role="tab" class="${k === S.mode ? 'on' : ''}">${n}</button>`).join('');
   const subs = list.subsOf(S.mode);
@@ -434,7 +459,8 @@ function paintList() {
   $('#body-box').classList.toggle('hidden', !isBody);
   $('#looks-box').classList.toggle('hidden', mode !== 'looks');
   $('#search').classList.toggle('hidden', isBody);
-  $('#search').placeholder = mode === 'wear' ? '모든 부위에서 찾기' : mode === 'motion' ? '모든 동작에서 찾기' : '이름 검색';
+  $('#search').placeholder = mode === 'wear' ? '모든 부위에서 찾기' : mode === 'motion' ? '모든 동작에서 찾기'
+    : mode === 'ride' ? '모든 탈것에서 찾기' : '이름 검색';
   let { html, n, title } = list.html(mode, k, q);
   const box = $('#list');
   box.innerHTML = html;
@@ -558,6 +584,8 @@ function wire() {
     if (lk) { const L = S.looks[+lk.dataset.look]; if (L) { $('#look-name').value = L.name; useLook(L); } return; }
     const mo = e.target.closest('[data-motion]');
     if (mo) { pickMotion(mo.dataset.motion); return; }
+    const mt = e.target.closest('[data-mount]');
+    if (mt) { pickMount(mt.dataset.mount); return; }
     const ft = e.target.closest('[data-fk]');
     if (ft) { setFace(ft.dataset.fk, ft.dataset.fid ? +ft.dataset.fid : null); return; }
     const set = e.target.closest('[data-set]');
@@ -640,16 +668,17 @@ function wire() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.full) fullscreen(false); });
 }
 
-/** 기억의 탭 값 — 모르는 값은 기본 탭 (없는 동작 갈래는 paintTabs 가 첫 갈래로). */
+/** 기억의 탭 값 — 모르는 값은 기본 탭 (없는 동작·탈것 갈래는 paintTabs 가 첫 갈래로). */
 function restoreTabs(p) {
   const subs = p.subs && typeof p.subs === 'object' ? p.subs : {};
   if (MODES.some(([k]) => k === p.mode)) S.mode = p.mode;
   if (LOOK_SUBS.some(([k]) => k === subs.look)) S.subs.look = subs.look;
   if (WEAR_SUBS.some(([k]) => k === subs.wear)) S.subs.wear = subs.wear;
   if (typeof subs.motion === 'string') S.subs.motion = subs.motion;
+  if (typeof subs.ride === 'string') S.subs.ride = subs.ride;
 }
 
-/** 기억 되살리기 — 쓸 수 있는 값만 (looks.js). 동작·표정·움직임은 기억하지 않는다 (늘 대기 동작으로 연다). */
+/** 기억 되살리기 — 쓸 수 있는 값만 (looks.js). 동작·표정·움직임은 기억하지 않는다 (늘 대기 동작으로 연다). 탈것은 기억한다. */
 function restore(p, cat) {
   const obj = (v) => !!v && typeof v === 'object';
   const ids = (a, max) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string') : []).slice(0, max);
@@ -671,6 +700,7 @@ function restore(p, cat) {
   S.heights = perBody(p.heights, cat, okHeight);
   S.looks = (Array.isArray(p.looks) ? p.looks : []).map((L) => cleanLook(L, cat, FT)).filter(Boolean).slice(-LOOK_MAX);
   S.bundle = obj(p.bundle) ? p.bundle : null;
+  S.mount = typeof p.mount === 'string' && ((cat.mounts || {}).list || []).some((x) => x.id === p.mount) ? p.mount : null;
 }
 
 async function main() {
@@ -704,6 +734,7 @@ async function main() {
   restore(p, cat);
   paintToggles();
   paintShapes();
+  if (S.mount) loadMount();
   await setBody(cat.bodies.some((b) => b.id === p.body) ? p.body : cat.bodies[0].id);
 }
 

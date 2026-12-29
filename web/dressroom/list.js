@@ -3,8 +3,10 @@
 import { esc } from './ui.js';
 import { OPTIONAL } from './face.js';
 
-// 왼쪽 탭 — 게임 꾸미기 화면처럼 외형(몸·얼굴·머리)과 의상을 나눈다 (동작은 동작 표가 있을 때만)
-export const MODES = [['look', '외형'], ['wear', '의상'], ['motion', '동작'], ['looks', '내 코디']];
+// 왼쪽 탭 — 게임 꾸미기 화면처럼 외형(몸·얼굴·머리)과 의상을 나눈다 (동작·탈것은 그 표가 있을 때만)
+export const MODES = [['look', '외형'], ['wear', '의상'], ['motion', '동작'], ['ride', '탈것'], ['looks', '내 코디']];
+// 탈것 희귀도 → 게임 등급 이름
+const RARITY = { Common: '일반', Uncommon: '고급', Rare: '레어', Elite: '엘리트', Epic: '에픽', Legendary: '전설' };
 export const LOOK_SUBS = [['body', '체형'], ['hair', '헤어'], ['eye', '눈'], ['mouth', '입'], ['head', '얼굴형'],
   ['face', '얼굴꾸밈'], ['mark', '몸꾸밈']];
 export const WEAR_SUBS = [['Helmet', '모자'], ['Top', '상의'], ['Bottom', '하의'], ['Gloves', '장갑'], ['Shoes', '신발'], ['Robe', '로브'],
@@ -34,7 +36,7 @@ export function matches(i, q) {
 
 export class ItemList {
   /**
-   * ctx: { S (화면 상태 — cat·fav·recent·looks·moreOpen·motion·expr), D (Dresser), bad (못 읽은 모델 id Set),
+   * ctx: { S (화면 상태 — cat·fav·recent·looks·moreOpen·motion·expr·mount), D (Dresser), bad (못 읽은 모델 id Set),
    *        icons (icons.js IconLoader), ft() → 얼굴 표, mt() → 동작 표, face() → 지금 체형의 얼굴 고른 값 }.
    */
   constructor(ctx) {
@@ -74,6 +76,7 @@ export class ItemList {
   subsOf(mode) {
     if (mode === 'wear') return WEAR_SUBS;
     if (mode === 'motion') return this.c.mt().cats();
+    if (mode === 'ride') return ((this.S.cat.mounts || {}).kinds || []).map((x) => [x.id, x.name]);
     if (mode !== 'look') return [];
     return LOOK_SUBS.filter(([k]) => {
       if (k === 'body') return true;
@@ -87,6 +90,7 @@ export class ItemList {
     if (mode === 'looks') return { html: this.looksHtml(q), n: this.S.looks.length, title: '저장한 코디' };
     if (mode === 'look') return { ...this.lookHtml(k, q), title: (LOOK_SUBS.find(([x]) => x === k) || [, ''])[1] };
     if (mode === 'motion') return { ...this.motionHtml(k, q), title: q ? '찾기' : this.c.mt().catName(k) };
+    if (mode === 'ride') return { ...this.rideHtml(k, q), title: q ? '찾기' : (this.subsOf('ride').find(([x]) => x === k) || [, ''])[1] };
     return { ...this.wearHtml(k, q), title: q ? '찾기' : (WEAR_SUBS.find(([x]) => x === k) || [, ''])[1] };
   }
 
@@ -219,6 +223,21 @@ export class ItemList {
     const lines = st.map((s, i) => (i === st.length - 1 ? '반복 ' : '한 번 ') + s.body + (s.face ? ' · 표정' : ''));
     if (e.id === this.S.motion) lines.push('다시 누르면 대기 동작으로');
     return lines.join('\n');
+  }
+
+  /** 탈것 탭 — {html, n}. 칸은 data-mount(모델 키), 탄 것을 다시 누르면 내린다. 검색어가 있으면 모든 갈래에서 찾는다. */
+  rideHtml(k, q) {
+    const all = (this.S.cat.mounts || {}).list || [];
+    const list = all.filter((e) => (q ? e.name.toLowerCase().includes(q) : e.kind === k));
+    const tiles = list.map((e) => {
+      const url = this.c.icons.get('mi:' + e.id);
+      const on = e.id === this.S.mount;
+      const t = [e.name, RARITY[e.rarity] || e.rarity, e.id, on ? '다시 누르면 내린다' : ''].filter(Boolean).join('\n');
+      return `<div class="tile${on ? ' on' : ''}${this.c.bad.has(e.id) ? ' bad' : ''}" data-mount="${esc(e.id)}" data-icon="mi:${esc(e.id)}" title="${esc(t)}">`
+        + `<div class="ic"><img alt=""${url ? ` src="${esc(url)}"` : ''}></div><div class="nm">${esc(e.name)}</div>`
+        + `<span class="pt">${esc(RARITY[e.rarity] || e.rarity)}</span></div>`;
+    }).join('');
+    return { html: tiles ? `<div class="grid">${tiles}</div>` : EMPTY, n: list.length };
   }
 
   /** '내 코디' 탭 목록 — 최근 저장한 것이 위. 줄은 data-look(자리), 지우기는 data-del. */
