@@ -10,7 +10,7 @@
 """
 import time
 
-from .. import gamedata as gd
+from .. import gamedata as gd, situation
 from ..bot import Bot
 from ..exceptions import CannotProceed, Locked, StepTimeout
 from ..game_state import FIELD_CLEARED, FIELD_RUNNING
@@ -31,6 +31,8 @@ def _in_ctx(bot: Bot, what: str):
 DIFFICULTIES = ("일반", "어려움", "매우 어려움")   # 쉬운 것부터
 # 정한 층·구역이 열린 가장 높은 난이도 (사용자 2026-12-20). 설정의 "" 도 이것 — 창은 대개 높은 단계로 열려 뜻이 같다
 HIGHEST = "최고"
+# 던전 창 탭을 누른 뒤 커서를 치울 자리 — 가운데 캐릭터들 위 (왼쪽 가운데는 단계 카드라 피한다)
+TAB_HOVER_OFF = (960, 300)
 
 
 # 임무 화면 (ui 키) — 단계 '진입' 뒤·'다시 하기' 뒤에 뜨는 것 (일반·심층·은동전·다시 하기)
@@ -49,16 +51,22 @@ def open_window(bot: Bot, dungeon: str, deep: bool, timeout: float) -> None:
     ui = bot.ui
     m = go_to_place(bot, dungeon, arrive=[ui["dungeon_tab_normal"], ui["dungeon_tab_deep"]], timeout=timeout)
     bot.sleep(1, 1.5)
-    if deep and m.name != ui["dungeon_tab_deep"]:
+    # 탭은 창이 다 뜬 뒤 다시 본다 — 창이 떠오르는 중간 그림에선 심층 탭 창도 '던전' 탭 켜짐에 맞는다
+    # (2026-12-29 날개 매크로: 심층 탭으로 열렸는데 '던전' 으로 보고 심층 탭을 누름). 못 알아보면 도착 때 본 것
+    tab = situation.dungeon_tab(bot)
+    on_deep = tab == "deep" if tab else m.name == ui["dungeon_tab_deep"]
+    if deep and not on_deep:
         want = nospace(gd.text("deep_tab"))
         hit = next(((x, y) for t, x, y in find_texts(bot.frame(), gd.region("dungeon_tabs")) if nospace(t) == want), None)
         if hit is None:
             raise CannotProceed(f"'{dungeon}' 던전 창에 심층 던전 탭이 없음 → {bot.snapshot('dungeon_tab').name}")
         bot.click(hit)
+        bot.hover_off(*TAB_HOVER_OFF)   # 탭 위에 커서가 남으면 커진 탭이 템플릿에 안 맞는다
         bot.wait(ui["dungeon_tab_deep"], timeout=5)
         bot.sleep(0.8, 1.2)
-    elif not deep and m.name == ui["dungeon_tab_deep"]:
+    elif not deep and on_deep:
         bot.click(ui["dungeon_tab_normal_off"], timeout=5)
+        bot.hover_off(*TAB_HOVER_OFF)
         bot.wait(ui["dungeon_tab_normal"], timeout=5)
         bot.sleep(0.8, 1.2)
 
